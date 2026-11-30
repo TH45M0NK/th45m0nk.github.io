@@ -1,5 +1,5 @@
 // app.js
-// the page: reads the form, asks chart.js for the chart, shows it, and asks the AI for a short reading.
+// the page: reads the form, asks chart.js for the chart, shows it, and asks the AI for a reading.
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions";
 const MODELS_URL = "https://openrouter.ai/api/v1/models";
@@ -258,13 +258,16 @@ async function askModel(chart, key) {
   $("reading-note").textContent = "";
 
   const model = $("model").value;
-  const prompt = `You are a calm guide who explains Jyotish (Vedic astrology) in plain words.
-A birth chart was already calculated by software. Use ONLY the facts below. Do not calculate, change or add any position, sign, nakshatra or date.
-Write a short reading in exactly 4 lines, with no headings and no markdown, 90 words at most:
-1. the rising sign and what it shows
-2. the Moon sign and nakshatra
-3. the dasha period that is running now
-4. the sacred geometry of the Moon sign, with one idea about it
+  const prompt = `You are a warm, thoughtful guide who explains Jyotish (Vedic astrology) in plain, everyday words.
+A birth chart was already calculated by software. Use ONLY the facts below. Do not calculate, change or add any position, sign, nakshatra, house or date.
+Describe this person's birth chart and what it traditionally says about their character. Write 6 short paragraphs of 2 to 3 sentences each, about 250 words in total. Plain text only: no markdown, no bullet points, no headings. Start each paragraph with its topic word followed by a colon:
+Rising: the Lagna sign, and how this person tends to meet the world.
+Moon: the Moon sign and nakshatra, the inner nature and emotions.
+Sun: the Sun sign and what drives the person.
+Strengths: two or three traits that stand out from the planets in their houses.
+Challenges: one or two gentle growth areas, shown as lessons, not as bad luck.
+Now: the dasha period that is running now and what it asks for, then one line on the sacred geometry of the Moon sign and what it stands for.
+Say "traditionally" or "is said to" for interpretations. Do not predict health, money, death or marriage, and do not give medical or financial advice.
 
 FACTS:
 ${factsOf(chart)}`;
@@ -273,7 +276,7 @@ ${factsOf(chart)}`;
     const response = await fetch(API_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: model, messages: [{ role: "user", content: prompt }], max_tokens: 2000, temperature: 0.6, reasoning: { effort: "low", exclude: true } }),
+      body: JSON.stringify({ model: model, messages: [{ role: "user", content: prompt }], max_tokens: 3000, temperature: 0.6, reasoning: { effort: "low", exclude: true } }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || response.statusText);
