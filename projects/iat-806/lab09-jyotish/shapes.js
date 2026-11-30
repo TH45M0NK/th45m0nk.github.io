@@ -152,7 +152,7 @@ function drawShape(canvas, shape, time) {
     const a = flat[l[0]];
     const b = flat[l[1]];
     const depth = (a.z + b.z) / 2; // far lines are dimmer
-    ctx.strokeStyle = "rgba(61, 255, 122, " + (0.35 + 0.4 * (depth + 1) / 2).toFixed(2) + ")";
+    ctx.strokeStyle = "rgba(253, 253, 251, " + (0.35 + 0.4 * (depth + 1) / 2).toFixed(2) + ")";
     ctx.beginPath();
     ctx.moveTo(a.x, a.y);
     ctx.lineTo(b.x, b.y);

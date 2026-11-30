@@ -25,9 +25,9 @@
       [hidden] { display: none !important; }
       /* a terminal look for this page only. everything else comes from style.css */
       :root {
-        --green: #3dff7a;
-        --green-dim: #1f8f48;
-        --term-bg: #07110a;
+        --green: var(--accent); /* the site yellow */
+        --green-dim: var(--muted);
+        --term-bg: var(--paper);
       }
       .term {
         border: 1px solid var(--green-dim);
@@ -71,8 +71,8 @@
         font: inherit;
         font-size: 0.95rem;
         padding: 0.4rem 0.5rem;
-        background: #000;
-        color: var(--green);
+        background: var(--paper);
+        color: var(--ink);
         border: 1px solid var(--green-dim);
         border-radius: 0;
         color-scheme: dark;
@@ -86,15 +86,16 @@
         text-align: left;
       }
       button:hover {
-        background: var(--green);
-        color: #000;
+        background: var(--hover);
+        border-color: var(--hover);
+        color: var(--paper);
       }
       .small {
         font-size: 0.8rem;
         color: var(--muted);
       }
       .err {
-        color: #ff6b5e;
+        color: var(--hover);
       }
       .result {
         display: grid;
@@ -106,7 +107,7 @@
         display: block;
         width: 100%;
         aspect-ratio: 1;
-        background: #000;
+        background: var(--paper);
         border: 1px solid var(--green-dim);
       }
       .caption {
@@ -284,7 +285,7 @@
       <p class="small">
         The positions are calculated in your browser, not by the AI. Sidereal zodiac, Lahiri ayanamsa, whole sign
         houses, mean node. Checked against Swiss Ephemeris: ascendant, Sun and Moon within 2 arcseconds, the other
-        planets within 15. The AI only writes the short reading from these numbers.
+        planets within 15. The AI only writes the reading from these numbers.
       </p>
     </main>
 
