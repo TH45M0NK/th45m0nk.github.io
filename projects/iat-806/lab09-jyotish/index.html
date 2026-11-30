@@ -1,0 +1,295 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="../../../favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="../../../favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="../../../apple-touch-icon.png" />
+    <title>Lab 09 — Birth Chart App — Soheil Kheirabadi</title>
+    <meta name="description" content="Lab 09 — Birth Chart App — a Jyotish birth chart web app by Soheil Kheirabadi (TH45M0NK) for IAT 806 at SIAT, Simon Fraser University." />
+    <meta name="author" content="Soheil Kheirabadi" />
+    <link rel="canonical" href="https://th45m0nk.github.io/projects/iat-806/lab09-jyotish/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Soheil Kheirabadi — TH45M0NK" />
+    <meta property="og:title" content="Lab 09 — Birth Chart App — Soheil Kheirabadi" />
+    <meta property="og:description" content="Lab 09 — Birth Chart App — a Jyotish birth chart web app by Soheil Kheirabadi (TH45M0NK) for IAT 806 at SIAT, Simon Fraser University." />
+    <meta property="og:url" content="https://th45m0nk.github.io/projects/iat-806/lab09-jyotish/" />
+    <meta property="og:image" content="https://th45m0nk.github.io/storage/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Three folders deep, so three levels up to the stylesheet -->
+    <link rel="stylesheet" href="../../../style.css" />
+
+    <style>
+      [hidden] { display: none !important; }
+      /* a terminal look for this page only. everything else comes from style.css */
+      :root {
+        --green: #3dff7a;
+        --green-dim: #1f8f48;
+        --term-bg: #07110a;
+      }
+      .term {
+        border: 1px solid var(--green-dim);
+        background: var(--term-bg);
+        margin: 0 0 1.25rem;
+      }
+      .term > .bar {
+        padding: 0.15rem 0.75rem;
+        border-bottom: 1px solid var(--green-dim);
+        color: var(--green);
+        font-size: 0.85rem;
+        letter-spacing: 0.08em;
+      }
+      .term > .body {
+        padding: 0.75rem;
+      }
+      .prompt::before {
+        content: "$ ";
+        color: var(--green);
+      }
+      .row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 0.6rem;
+      }
+      .row.three {
+        grid-template-columns: 1fr 1fr 1fr;
+      }
+      label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--green);
+        margin-bottom: 0.15rem;
+      }
+      input,
+      select,
+      button {
+        display: block;
+        width: 100%;
+        margin-bottom: 0.7rem;
+        font: inherit;
+        font-size: 0.95rem;
+        padding: 0.4rem 0.5rem;
+        background: #000;
+        color: var(--green);
+        border: 1px solid var(--green-dim);
+        border-radius: 0;
+        color-scheme: dark;
+      }
+      input:focus,
+      select:focus {
+        outline: 1px solid var(--green);
+      }
+      button {
+        cursor: pointer;
+        text-align: left;
+      }
+      button:hover {
+        background: var(--green);
+        color: #000;
+      }
+      .small {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      .err {
+        color: #ff6b5e;
+      }
+      .result {
+        display: grid;
+        grid-template-columns: minmax(0, 15rem) minmax(0, 1fr);
+        gap: 1rem;
+        align-items: start;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        aspect-ratio: 1;
+        background: #000;
+        border: 1px solid var(--green-dim);
+      }
+      .caption {
+        margin: 0.4rem 0 0;
+        font-size: 0.85rem;
+        color: var(--green);
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+        font-size: 0.88rem;
+      }
+      th {
+        text-align: left;
+        color: var(--green);
+        font-weight: normal;
+        padding-right: 0.5rem;
+        white-space: nowrap;
+      }
+      td,
+      th {
+        padding: 0.1rem 0.4rem 0.1rem 0;
+        vertical-align: top;
+      }
+      thead th {
+        border-bottom: 1px solid var(--green-dim);
+      }
+      pre {
+        margin: 0;
+        white-space: pre-wrap;
+        font: inherit;
+        font-size: 0.92rem;
+      }
+      .cursor::after {
+        content: "█";
+        color: var(--green);
+        animation: blink 1s steps(1) infinite;
+      }
+      @keyframes blink {
+        50% {
+          opacity: 0;
+        }
+      }
+      @media (max-width: 40rem) {
+        .result,
+        .row,
+        .row.three {
+          grid-template-columns: 1fr;
+        }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .cursor::after {
+          animation: none;
+        }
+      }
+    </style>
+
+    <!-- astronomy-engine gives us the planet positions. the rest of the code is in the three files below -->
+    <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+    <script src="chart.js" defer></script>
+    <script src="shapes.js" defer></script>
+    <script src="app.js" defer></script>
+  </head>
+  <body class="project">
+    <header>
+      <a class="site-name" href="../../../index.html">TH45M0NK</a>
+      <nav>
+        <a href="../../../index.html">Home</a>
+        <div class="nav-drop">
+          <a href="../../../projects/index.html" aria-current="page">Projects</a>
+          <div class="nav-sub">
+            <a href="../../../projects/siat/index.html">SIAT</a>
+            <a href="../../../projects/immersive/index.html">Immersive</a>
+            <a href="../../../projects/cgi-vfx/index.html">CGI/VFX</a>
+            <a href="../../../projects/graphic-design/index.html">Graphic Design</a>
+            <a href="../../../projects/photography/index.html">Photography</a>
+            <a href="../../../projects/publications/index.html">Publications</a>
+          </div>
+        </div>
+        <a href="../../../cv/index.html">CV</a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <a href="https://www.youtube.com/@th45m0nk" target="_blank" rel="noopener">YouTube</a>
+        <a href="https://www.instagram.com/th45m0nk/" target="_blank" rel="noopener">IG</a>
+      </nav>
+    </header>
+
+    <main>
+      <a class="back" href="../index.html">&larr; IAT 806</a>
+
+      <h1>Lab 09 — Birth Chart App</h1>
+      <p class="tagline">a Jyotish birth chart · sacred geometry · OpenRouter</p>
+
+      <section class="term">
+        <div class="bar">[ birth.sh ]</div>
+        <div class="body">
+          <p class="prompt">enter the birth details</p>
+          <div class="row">
+            <div>
+              <label for="date">date of birth</label>
+              <input id="date" type="date" value="1990-01-01" />
+            </div>
+            <div>
+              <label for="time">time of birth (local clock)</label>
+              <input id="time" type="time" value="12:00" />
+            </div>
+          </div>
+          <label for="place">place of birth</label>
+          <div class="row" style="grid-template-columns: 1fr 7rem">
+            <input id="place" placeholder="city, for example Tehran" />
+            <button id="find" type="button">[ find ]</button>
+          </div>
+          <select id="results" hidden></select>
+          <div class="row three">
+            <div>
+              <label for="lat">latitude (N +)</label>
+              <input id="lat" inputmode="decimal" placeholder="35.694" />
+            </div>
+            <div>
+              <label for="lon">longitude (E +)</label>
+              <input id="lon" inputmode="decimal" placeholder="51.421" />
+            </div>
+            <div>
+              <label for="zone">time zone</label>
+              <input id="zone" placeholder="Asia/Tehran or 3.5" />
+            </div>
+          </div>
+          <p class="small">
+            Latitude and longitude are decimal degrees, not degrees and minutes. Picking a city fills these in.
+          </p>
+
+          <p class="prompt">optional: the AI reading</p>
+          <div class="row">
+            <div>
+              <label for="key">OpenRouter key</label>
+              <input id="key" type="password" placeholder="sk-or-..." autocomplete="new-password" />
+            </div>
+            <div>
+              <label for="model">free model</label>
+              <select id="model"><option value="openrouter/free">openrouter/free (router)</option></select>
+            </div>
+          </div>
+          <p class="small">The chart works without a key. The key is only used to ask the model for a short reading, and is not saved anywhere.</p>
+
+          <button id="run" type="button">[ run chart ]</button>
+          <p id="message" class="small"></p>
+        </div>
+      </section>
+
+      <section id="output" class="term" hidden>
+        <div class="bar">[ chart.out ]</div>
+        <div class="body">
+          <div class="result">
+            <div>
+              <canvas id="shape" width="360" height="360" aria-label="The rotating sacred geometry of the Moon sign"></canvas>
+              <p id="caption" class="caption"></p>
+            </div>
+            <div>
+              <table id="essentials"></table>
+            </div>
+          </div>
+          <p class="prompt" style="margin-top: 1rem">planets</p>
+          <table id="planets"></table>
+          <p id="warning" class="small err"></p>
+        </div>
+      </section>
+
+      <section id="reading-box" class="term" hidden>
+        <div class="bar">[ reading.ai ]</div>
+        <div class="body">
+          <pre id="reading" class="cursor"></pre>
+          <p id="reading-note" class="small"></p>
+        </div>
+      </section>
+
+      <p class="small">
+        The positions are calculated in your browser, not by the AI. Sidereal zodiac, Lahiri ayanamsa, whole sign
+        houses, mean node. Checked against Swiss Ephemeris: ascendant, Sun and Moon within 2 arcseconds, the other
+        planets within 15. The AI only writes the short reading from these numbers.
+      </p>
+    </main>
+
+    <footer>
+      <p><a href="../index.html">&larr; Back to IAT 806</a></p>
+    </footer>
+  </body>
+</html>
