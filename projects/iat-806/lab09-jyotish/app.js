@@ -101,6 +101,12 @@ function readForm() {
 }
 
 function runChart() {
+  const key = $("key").value.trim();
+  if (!key) {
+    $("key").focus();
+    return say("paste your OpenRouter key first (step 1). the chart needs it.", true);
+  }
+
   let input;
   try {
     input = readForm();
@@ -122,9 +128,7 @@ function runChart() {
   showChart(chart);
   say("");
 
-  const key = $("key").value.trim();
-  if (key) askModel(chart, key);
-  else $("reading-box").hidden = true;
+  askModel(chart, key);
 }
 
 // 14.5 degrees becomes 14°30'
@@ -269,7 +273,7 @@ ${factsOf(chart)}`;
     const response = await fetch(API_URL, {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-      body: JSON.stringify({ model: model, messages: [{ role: "user", content: prompt }], max_tokens: 500, temperature: 0.6 }),
+      body: JSON.stringify({ model: model, messages: [{ role: "user", content: prompt }], max_tokens: 2000, temperature: 0.6, reasoning: { effort: "low", exclude: true } }),
     });
     const data = await response.json();
     if (!response.ok) throw new Error(data.error?.message || response.statusText);
