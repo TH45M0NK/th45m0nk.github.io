@@ -202,7 +202,20 @@
       <section class="term">
         <div class="bar">[ birth.sh ]</div>
         <div class="body">
-          <p class="prompt">enter the birth details</p>
+          <p class="prompt">step 1: your OpenRouter key</p>
+          <div class="row">
+            <div>
+              <label for="key">OpenRouter key</label>
+              <input id="key" type="password" placeholder="sk-or-..." autocomplete="new-password" />
+            </div>
+            <div>
+              <label for="model">free model</label>
+              <select id="model"><option value="openrouter/free">openrouter/free (router)</option></select>
+            </div>
+          </div>
+          <p class="small">Paste your own key first. It stays in your browser and is not saved anywhere.</p>
+
+          <p class="prompt">step 2: enter the birth details</p>
           <div class="row">
             <div>
               <label for="date">date of birth</label>
@@ -236,19 +249,6 @@
           <p class="small">
             Latitude and longitude are decimal degrees, not degrees and minutes. Picking a city fills these in.
           </p>
-
-          <p class="prompt">optional: the AI reading</p>
-          <div class="row">
-            <div>
-              <label for="key">OpenRouter key</label>
-              <input id="key" type="password" placeholder="sk-or-..." autocomplete="new-password" />
-            </div>
-            <div>
-              <label for="model">free model</label>
-              <select id="model"><option value="openrouter/free">openrouter/free (router)</option></select>
-            </div>
-          </div>
-          <p class="small">The chart works without a key. The key is only used to ask the model for a short reading, and is not saved anywhere.</p>
 
           <button id="run" type="button">[ run chart ]</button>
           <p id="message" class="small"></p>
