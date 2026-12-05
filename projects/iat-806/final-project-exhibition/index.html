@@ -55,10 +55,12 @@
         <canvas id="screen" aria-hidden="true"></canvas>
 
         <p class="hud hud-title">FINAL PROJECT EXHIBITION</p>
-        <p id="status" class="hud hud-status" role="status">CAMERA: STARTING</p>
-        <div class="hud hud-controls">
-          <button id="camera-toggle" class="mini" type="button">[ camera: on ]</button>
-          <button id="fullscreen" class="mini" type="button">[ fullscreen ]</button>
+        <div class="hud-bottom">
+          <p id="status" class="hud hud-status" role="status">CAMERA: STARTING</p>
+          <div class="hud-controls">
+            <button id="camera-toggle" class="mini" type="button">[ camera: on ]</button>
+            <button id="fullscreen" class="mini" type="button">[ fullscreen ]</button>
+          </div>
         </div>
 
         <button id="start" class="start" type="button">See Your Geometry</button>
@@ -67,7 +69,7 @@
 
       <p class="note">
         Step in front of your camera and your body lights up the pixels. The camera picture is turned into pixels on
-        your own device and is never shown, saved or sent anywhere. No camera? Move the mouse or touch the screen.
+        your own device and is never shown, saved or sent anywhere. The camera starts by learning the empty room, so step out of the picture for two seconds (press R to learn it again). No camera? Move the mouse or touch the screen.
       </p>
     </main>
 
