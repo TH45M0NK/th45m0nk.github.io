@@ -15,20 +15,20 @@
   // ---------------------------------------------------------------
   // 1. settings
   // ---------------------------------------------------------------
-  const COLS = 96; // pixels across. the rows follow the shape of the window
-  const DET_COLS = 64; // the camera grid (fixed, so the window changing shape never makes it forget)
+  const COLS = 256; // pixels across (small and fine). the rows follow the shape of the window
+  const DET_COLS = 96; // the camera grid (fixed, so the window changing shape never makes it forget)
   const MODEL_TIMEOUT_MS = 15000; // if the body model has not loaded by then, we keep the motion detector
   const CROWDED = 0.5; // if more than this part of the picture is "different"...
   const CROWDED_SECONDS = 3.5; // ...for this long, learn the empty room again
-  const CELL = 8; // size of one pixel on the canvas (the canvas is scaled to the window)
+  const CELL = 4; // size of one pixel on the canvas (the canvas is scaled to the window)
   const DETECT_FPS = 15; // how often we look at the camera
   const CALIBRATE_FRAMES = 20; // frames used to learn the empty room
   const THRESHOLD = 70; // how different a pixel must be from the empty room (0 to 765)
   const START_GLOW = 0.25; // a new body starts at 25% of the site colors...
-  const MAX_GLOW = 0.9; // the strongest glow: bright yellow (orange and white are only for sparks)
+  const GLOW_RADIUS = 3; // how far the soft edge of the glow reaches (in pixels, used twice)
   const DWELL_SECONDS = 6; // ...and glows up to full strength after this long standing still
   const FADE_SECONDS = 1.2; // how fast the glow fades after you leave
-  const BRUSH = 4; // the mouse brush size in pixels (when there is no camera)
+  const BRUSH = 10; // the mouse brush size in pixels (when there is no camera)
 
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
@@ -39,6 +39,7 @@
   const startBtn = document.getElementById("start");
   const camBtn = document.getElementById("camera-toggle");
   const fullBtn = document.getElementById("fullscreen");
+  const fpsEl = document.getElementById("fps");
 
   // ---------------------------------------------------------------
   // 2. colors, read from the website
@@ -52,7 +53,6 @@
     return fallback;
   }
   const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
-  const css = (c) => "rgb(" + c[0] + "," + c[1] + "," + c[2] + ")";
 
   const BASE = [16, 16, 16]; // #101010
   const BLACK = [0, 0, 0]; // #000000
@@ -60,25 +60,29 @@
   const HOVER = readColor("--hover", [255, 170, 0]);
   const INK = readColor("--ink", [253, 253, 251]);
 
-  // the heat ramp, like a thermal camera: dark, then 25% yellow, then more yellow, orange, white.
-  // 0.25 on the ramp is exactly 25% of the site's yellow over the dark background.
+  // the heat ramp: the core is the website orange, around it yellow, and further out it fades into the
+  // dark background. 0.2 on the ramp is 25% of the site yellow (the first glow of a new body).
   const STOPS = [
     [0.0, BASE],
-    [0.25, mix(BASE, ACCENT, 0.25)],
-    [0.6, mix(BASE, ACCENT, 0.6)],
-    [0.85, ACCENT],
-    [0.95, HOVER],
-    [1.0, INK],
+    [0.2, mix(BASE, ACCENT, 0.25)],
+    [0.55, ACCENT],
+    [1.0, HOVER],
   ];
-  const LUT_SIZE = 64;
-  const LUT = [];
+  const LUT_SIZE = 128;
+  const pack = (c) => (255 << 24) | (c[2] << 16) | (c[1] << 8) | c[0]; // little-endian RGBA for the pixel buffer
+  const LUT = []; // lit pixel colors
+  const LUT_DOT = []; // the same, a little brighter, for the CRT dot in the middle of each pixel
+  const LUT_GAP = []; // the same, darker, for the thin gap between lit pixels
   for (let i = 0; i < LUT_SIZE; i++) {
     const h = i / (LUT_SIZE - 1);
     let k = 1;
     while (k < STOPS.length - 1 && STOPS[k][0] < h) k++;
     const [h0, c0] = STOPS[k - 1];
     const [h1, c1] = STOPS[k];
-    LUT.push({ fill: css(mix(c0, c1, (h - h0) / (h1 - h0))), dot: css(mix(mix(c0, c1, (h - h0) / (h1 - h0)), INK, 0.18)) });
+    const c = mix(c0, c1, (h - h0) / (h1 - h0));
+    LUT.push(pack(c));
+    LUT_DOT.push(pack(mix(c, INK, 0.2)));
+    LUT_GAP.push(pack(mix(c, BLACK, 0.55)));
   }
 
   // ---------------------------------------------------------------
@@ -88,6 +92,10 @@
   let presence = new Float32Array(COLS * rows); // 0..1, smoothed "somebody is here"
   let heat = new Float32Array(COLS * rows); // 0..1, what we draw
   let dwell = new Float32Array(COLS * rows); // 0..1, how long somebody stayed here
+  let field = new Float32Array(COLS * rows); // presence with a soft edge, so the glow fades out
+  let dwellField = new Float32Array(COLS * rows); // dwell with a soft edge
+  let shown = new Float32Array(COLS * rows); // 0..1, the number that picks the color of each pixel
+  let blurTmp = new Float32Array(COLS * rows);
   let cellU = new Float32Array(COLS * rows); // where each screen pixel looks in the camera picture (0..1)
   let cellV = new Float32Array(COLS * rows);
   let videoAspect = 4 / 3;
@@ -115,6 +123,10 @@
     presence = new Float32Array(COLS * rows);
     heat = new Float32Array(COLS * rows);
     dwell = new Float32Array(COLS * rows);
+    field = new Float32Array(COLS * rows);
+    dwellField = new Float32Array(COLS * rows);
+    shown = new Float32Array(COLS * rows);
+    blurTmp = new Float32Array(COLS * rows);
     cellU = new Float32Array(COLS * rows);
     cellV = new Float32Array(COLS * rows);
     canvas.width = COLS * CELL;
@@ -475,21 +487,58 @@
   // ---------------------------------------------------------------
   // 4. the heat
   // ---------------------------------------------------------------
+  // a box blur in one direction (running sum), used to give the glow a soft edge
+  function boxPass(src, dst, horizontal) {
+    const R = GLOW_RADIUS;
+    const len = horizontal ? COLS : rows;
+    const lines = horizontal ? rows : COLS;
+    const step = horizontal ? 1 : COLS;
+    const lineStep = horizontal ? COLS : 1;
+    const inv = 1 / (2 * R + 1);
+    for (let l = 0; l < lines; l++) {
+      const base = l * lineStep;
+      let sum = 0;
+      for (let k = 0; k <= R && k < len; k++) sum += src[base + k * step];
+      for (let k = 0; k < len; k++) {
+        dst[base + k * step] = sum * inv;
+        const add = k + R + 1;
+        const drop = k - R;
+        if (add < len) sum += src[base + add * step];
+        if (drop >= 0) sum -= src[base + drop * step];
+      }
+    }
+  }
+  // two passes each way make a smooth, round falloff
+  function softEdge(src, dst) {
+    boxPass(src, blurTmp, true);
+    boxPass(blurTmp, dst, false);
+    boxPass(dst, blurTmp, true);
+    boxPass(blurTmp, dst, false);
+  }
+
   function updateHeat(dt) {
     const grow = dt / DWELL_SECONDS;
     const fade = dt / FADE_SECONDS;
+    // 1) where somebody stays, "dwell" grows
     for (let i = 0; i < heat.length; i++) {
-      const p = presence[i];
-      if (p > 0.5) {
-        dwell[i] = Math.min(1, dwell[i] + grow);
-        const target = START_GLOW + (MAX_GLOW - START_GLOW) * dwell[i];
-        // the glow rises quickly to the target, with a little thermal shimmer
-        heat[i] += (target - heat[i]) * Math.min(1, dt * 12);
-        if (!reduceMotion) heat[i] = Math.min(1, Math.max(0, heat[i] + (Math.random() - 0.5) * 0.04));
+      if (presence[i] > 0.5) dwell[i] = Math.min(1, dwell[i] + grow);
+      else dwell[i] = Math.max(0, dwell[i] - grow * 2);
+    }
+    // 2) give the body a soft edge, so the glow fades out into the dark
+    softEdge(presence, field);
+    softEdge(dwell, dwellField);
+    // 3) the heat follows the soft body quickly and fades slowly. a new body starts at 25%, and
+    //    the longer you stay the stronger it gets: olive, yellow, and an orange core.
+    for (let i = 0; i < heat.length; i++) {
+      const f = Math.min(1, field[i] * 1.15);
+      if (f > heat[i]) {
+        heat[i] += (f - heat[i]) * Math.min(1, dt * 12);
+        if (!reduceMotion) heat[i] = Math.min(1, Math.max(0, heat[i] + (Math.random() - 0.5) * 0.03));
       } else {
-        dwell[i] = Math.max(0, dwell[i] - grow * 2);
-        heat[i] = Math.max(0, heat[i] - fade);
+        heat[i] = Math.max(f, heat[i] - fade);
       }
+      const level = START_GLOW + (1 - START_GLOW) * Math.min(1, dwellField[i] * 1.15);
+      shown[i] = Math.min(1, heat[i] * level);
       // the numbers from the camera fall back to zero when nobody is there
       if (!camera.stream) presence[i] *= 0.9;
     }
@@ -498,17 +547,28 @@
   // ---------------------------------------------------------------
   // 5. drawing the screen
   // ---------------------------------------------------------------
-  const ROW_A = css(BASE); // #101010
-  const ROW_B = css(BLACK); // #000000
-  const DOT_BASE = "rgb(34,34,34)";
+  // the screen is one picture of pixels that we write directly (fast, even with many small pixels)
+  const PX_ROW_A = pack(BASE); // #101010
+  const PX_ROW_B = pack(BLACK); // #000000
+  const PX_DOT = pack([34, 34, 34]); // the small CRT dot in the middle of each pixel
+  const PX_BAND = pack([26, 26, 26]);
+  const PX_NOISE = pack([44, 44, 44]);
+  let img = null;
+  let buf = null;
   let bandRow = 0; // the VHS tracking band that rolls down the screen
   let glitchUntil = 0;
   let nextGlitch = 4000;
 
   function draw(now) {
-    // the VHS band and the glitch
+    const W = COLS * CELL;
+    const H = rows * CELL;
+    if (!img || img.width !== W || img.height !== H) {
+      img = ctx.createImageData(W, H);
+      buf = new Uint32Array(img.data.buffer);
+    }
+    const scale = rows / 54; // the band and the glitch keep the same size on screen
     if (!reduceMotion) {
-      bandRow = (bandRow + 0.12) % (rows + 6);
+      bandRow = (bandRow + 0.12 * scale) % (rows + 6 * scale);
       if (now > nextGlitch) {
         glitchUntil = now + 140;
         nextGlitch = now + 5000 + Math.random() * 6000;
@@ -519,39 +579,50 @@
 
     for (let y = 0; y < rows; y++) {
       // alternate dark rows: #101010 and #000000
-      const rowFill = y % 2 === 0 ? ROW_A : ROW_B;
-      const inBand = !reduceMotion && Math.abs(y - bandRow) < 1.5;
-      const shift = inBand || (glitching && Math.abs(y - glitchRow) < 2) ? (Math.random() < 0.5 ? 1 : -1) : 0;
+      const rowFill = y % 2 === 0 ? PX_ROW_A : PX_ROW_B;
+      const inBand = !reduceMotion && Math.abs(y - bandRow) < 1.5 * scale;
+      const shift =
+        inBand || (glitching && Math.abs(y - glitchRow) < 2 * scale) ? (Math.random() < 0.5 ? 1 : -1) * Math.ceil(scale) : 0;
       for (let x = 0; x < COLS; x++) {
         const sx = Math.min(COLS - 1, Math.max(0, x + shift));
-        const hv = heat[y * COLS + sx];
+        const hv = shown[y * COLS + sx];
+        const lit = hv >= 0.015;
+        const li = lit ? Math.min(LUT_SIZE - 1, Math.floor(hv * (LUT_SIZE - 1))) : 0;
+        const fill = lit ? LUT[li] : inBand ? PX_BAND : rowFill;
+        const dot = lit ? LUT_DOT[li] : PX_DOT;
+        const gap = lit ? LUT_GAP[li] : fill;
         const px = x * CELL;
-        const py = y * CELL;
-        if (hv < 0.02) {
-          ctx.fillStyle = inBand ? "rgb(26,26,26)" : rowFill;
-          ctx.fillRect(px, py, CELL, CELL);
-          // the small CRT dots
-          ctx.fillStyle = DOT_BASE;
-          ctx.fillRect(px + 3, py + 3, 2, 2);
-        } else {
-          const e = LUT[Math.min(LUT_SIZE - 1, Math.floor(hv * (LUT_SIZE - 1)))];
-          ctx.fillStyle = e.fill;
-          ctx.fillRect(px, py, CELL, CELL);
-          ctx.fillStyle = e.dot;
-          ctx.fillRect(px + 3, py + 3, 2, 2);
-          // a dark gap on the right and bottom edge makes each pixel look like a lamp
-          ctx.fillStyle = "#000";
-          ctx.fillRect(px + CELL - 1, py, 1, CELL);
-          ctx.fillRect(px, py + CELL - 1, CELL, 1);
+        let o = y * CELL * W + px;
+        for (let j = 0; j < CELL; j++, o += W) {
+          for (let k = 0; k < CELL; k++) {
+            buf[o + k] = j === 1 && k === 1 ? dot : j === CELL - 1 || k === CELL - 1 ? gap : fill;
+          }
         }
       }
     }
     // analog noise: a few random pixels flicker brighter
     if (!reduceMotion) {
-      ctx.fillStyle = "rgba(255,255,255,0.07)";
-      for (let i = 0; i < 40; i++) {
-        ctx.fillRect(Math.floor(Math.random() * COLS) * CELL, Math.floor(Math.random() * rows) * CELL, CELL, CELL);
+      for (let i = 0; i < 160; i++) {
+        const cx = Math.floor(Math.random() * COLS);
+        const cy = Math.floor(Math.random() * rows);
+        if (shown[cy * COLS + cx] >= 0.015) continue; // sparks only on the dark background, not on a body
+        const nx = cx * CELL;
+        const ny = cy * CELL;
+        for (let j = 0; j < CELL; j++) for (let k = 0; k < CELL; k++) buf[(ny + j) * W + nx + k] = PX_NOISE;
       }
+    }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  // the small frame counter in the corner: real frames drawn per second
+  let fpsFrames = 0;
+  let fpsStart = performance.now();
+  function countFps(now) {
+    fpsFrames++;
+    if (now - fpsStart >= 500) {
+      fpsEl.textContent = "FPS " + Math.round((fpsFrames * 1000) / (now - fpsStart));
+      fpsFrames = 0;
+      fpsStart = now;
     }
   }
 
@@ -563,6 +634,7 @@
     paintPointer();
     updateHeat(dt);
     draw(now);
+    countFps(now);
     requestAnimationFrame(frame);
   }
 
