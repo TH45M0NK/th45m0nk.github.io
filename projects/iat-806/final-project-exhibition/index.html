@@ -1,0 +1,78 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="../../../favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="../../../favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="../../../apple-touch-icon.png" />
+    <title>Final Project Exhibition — Soheil Kheirabadi</title>
+    <meta name="description" content="Final Project Exhibition — the interactive window for Soheil Kheirabadi's (TH45M0NK) final project exhibition at SIAT, Simon Fraser University. A retro VHS arcade screen where your body lights up the pixels." />
+    <meta name="author" content="Soheil Kheirabadi" />
+    <link rel="canonical" href="https://th45m0nk.github.io/projects/iat-806/final-project-exhibition/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Soheil Kheirabadi — TH45M0NK" />
+    <meta property="og:title" content="Final Project Exhibition — Soheil Kheirabadi" />
+    <meta property="og:description" content="Final Project Exhibition — the interactive window for Soheil Kheirabadi's (TH45M0NK) final project exhibition at SIAT, Simon Fraser University. A retro VHS arcade screen where your body lights up the pixels." />
+    <meta property="og:url" content="https://th45m0nk.github.io/projects/iat-806/final-project-exhibition/" />
+    <meta property="og:image" content="https://th45m0nk.github.io/storage/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Three folders deep, so three levels up to the stylesheet -->
+    <link rel="stylesheet" href="../../../style.css" />
+    <link rel="stylesheet" href="exhibition.css" />
+    <script src="exhibition.js" defer></script>
+  </head>
+  <body class="project">
+    <header>
+      <a class="site-name" href="../../../index.html">TH45M0NK</a>
+      <nav>
+        <a href="../../../index.html">Home</a>
+        <div class="nav-drop">
+          <a href="../../../projects/index.html" aria-current="page">Projects</a>
+          <div class="nav-sub">
+            <a href="../../../projects/siat/index.html">SIAT</a>
+            <a href="../../../projects/immersive/index.html">Immersive</a>
+            <a href="../../../projects/cgi-vfx/index.html">CGI/VFX</a>
+            <a href="../../../projects/graphic-design/index.html">Graphic Design</a>
+            <a href="../../../projects/photography/index.html">Photography</a>
+            <a href="../../../projects/publications/index.html">Publications</a>
+          </div>
+        </div>
+        <a href="../../../cv/index.html">CV</a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <a href="https://www.youtube.com/@th45m0nk" target="_blank" rel="noopener">YouTube</a>
+        <a href="https://www.instagram.com/th45m0nk/" target="_blank" rel="noopener">IG</a>
+      </nav>
+    </header>
+
+    <main class="exhibition">
+      <a class="back" href="../index.html">&larr; IAT 806</a>
+
+      <h1>Final Project Exhibition</h1>
+
+      <div id="stage" class="stage">
+        <canvas id="screen" aria-hidden="true"></canvas>
+
+        <p class="hud hud-title">FINAL PROJECT EXHIBITION</p>
+        <p id="status" class="hud hud-status" role="status">CAMERA: STARTING</p>
+        <div class="hud hud-controls">
+          <button id="camera-toggle" class="mini" type="button">[ camera: on ]</button>
+          <button id="fullscreen" class="mini" type="button">[ fullscreen ]</button>
+        </div>
+
+        <button id="start" class="start" type="button">See Your Geometry</button>
+        <noscript><p class="hud hud-noscript">This exhibition needs JavaScript.</p></noscript>
+      </div>
+
+      <p class="note">
+        Step in front of your camera and your body lights up the pixels. The camera picture is turned into pixels on
+        your own device and is never shown, saved or sent anywhere. No camera? Move the mouse or touch the screen.
+      </p>
+    </main>
+
+    <footer>
+      <p><a href="../index.html">&larr; Back to IAT 806</a></p>
+    </footer>
+  </body>
+</html>
