@@ -16,6 +16,10 @@
   // 1. settings
   // ---------------------------------------------------------------
   const COLS = 96; // pixels across. the rows follow the shape of the window
+  const DET_COLS = 64; // the camera grid (fixed, so the window changing shape never makes it forget)
+  const MODEL_TIMEOUT_MS = 15000; // if the body model has not loaded by then, we keep the motion detector
+  const CROWDED = 0.5; // if more than this part of the picture is "different"...
+  const CROWDED_SECONDS = 3.5; // ...for this long, learn the empty room again
   const CELL = 8; // size of one pixel on the canvas (the canvas is scaled to the window)
   const DETECT_FPS = 15; // how often we look at the camera
   const CALIBRATE_FRAMES = 20; // frames used to learn the empty room
@@ -84,6 +88,25 @@
   let presence = new Float32Array(COLS * rows); // 0..1, smoothed "somebody is here"
   let heat = new Float32Array(COLS * rows); // 0..1, what we draw
   let dwell = new Float32Array(COLS * rows); // 0..1, how long somebody stayed here
+  let cellU = new Float32Array(COLS * rows); // where each screen pixel looks in the camera picture (0..1)
+  let cellV = new Float32Array(COLS * rows);
+  let videoAspect = 4 / 3;
+
+  // each screen pixel looks at one place in the camera picture. the picture is cut to the shape of the
+  // window (like object-fit: cover) and flipped like a mirror. u and v are the mirrored position, 0 to 1.
+  function buildMap() {
+    const A = COLS / rows;
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < COLS; x++) {
+        let u = (x + 0.5) / COLS;
+        let v = (y + 0.5) / rows;
+        if (A > videoAspect) v = 0.5 + (v - 0.5) * (videoAspect / A);
+        else u = 0.5 + (u - 0.5) * (A / videoAspect);
+        cellU[y * COLS + x] = u;
+        cellV[y * COLS + x] = v;
+      }
+    }
+  }
 
   function buildGrid() {
     const w = stage.clientWidth || 960;
@@ -92,34 +115,42 @@
     presence = new Float32Array(COLS * rows);
     heat = new Float32Array(COLS * rows);
     dwell = new Float32Array(COLS * rows);
+    cellU = new Float32Array(COLS * rows);
+    cellV = new Float32Array(COLS * rows);
     canvas.width = COLS * CELL;
     canvas.height = rows * CELL;
-    detector.reset();
+    buildMap();
   }
 
   // ---------------------------------------------------------------
-  // 3. the camera and the detector
+  // 3. the camera and the "is somebody here?" detector
   // ---------------------------------------------------------------
-  // The detector learns what the empty room looks like, then marks every pixel that is different.
-  // It is the "foreground" idea from the bodygame, without a model to download.
+  // There are two ways to know where your body is.
+  //   a) the body model (ml5 SelfieSegmentation, the same one as the BodyGame). It gives a mask of the
+  //      person. It is big, so it loads in the background. When it is ready the screen switches to it.
+  //   b) the motion detector. It learns what the empty room looks like and marks every pixel that is
+  //      different. It starts at once and is the fallback when the model cannot load.
+  // The camera grid is fixed (DET_COLS x detRows), so the window changing shape never resets it.
+  let detRows = DET_COLS * 0.75;
   const detector = {
     bg: null, // the empty room, 3 numbers per pixel
     frames: 0,
     prev: null, // last foreground mask, used to ignore the body when we measure the light
+    crowded: 0, // seconds that "too much of the picture" was foreground
     reset() {
-      this.bg = new Float32Array(COLS * rows * 3);
+      this.bg = new Float32Array(DET_COLS * detRows * 3);
       this.frames = 0;
-      this.prev = new Uint8Array(COLS * rows);
+      this.prev = new Uint8Array(DET_COLS * detRows);
+      this.crowded = 0;
     },
     get calibrating() {
       return this.frames < CALIBRATE_FRAMES;
     },
-    // data: RGBA of the small grid. gives back a 0/1 mask (or null while it is still learning)
-    process(data) {
-      const n = COLS * rows;
+    // data: RGBA of the camera grid. gives back a 0/1 mask (or null while it is still learning)
+    process(data, dt) {
+      const n = DET_COLS * detRows;
       const bg = this.bg;
       if (this.calibrating) {
-        // average the first frames together
         for (let i = 0; i < n; i++) {
           for (let c = 0; c < 3; c++) bg[i * 3 + c] += (data[i * 4 + c] - bg[i * 3 + c]) / (this.frames + 1);
         }
@@ -148,18 +179,28 @@
 
       // clean up: a pixel stays only if most of its neighbours agree (removes specks, fills small holes)
       const mask = new Uint8Array(n);
-      for (let y = 0; y < rows; y++) {
-        for (let x = 0; x < COLS; x++) {
+      let on = 0;
+      for (let y = 0; y < detRows; y++) {
+        for (let x = 0; x < DET_COLS; x++) {
           let count = 0;
           for (let dy = -1; dy <= 1; dy++) {
             for (let dx = -1; dx <= 1; dx++) {
               const xx = x + dx;
               const yy = y + dy;
-              if (xx >= 0 && xx < COLS && yy >= 0 && yy < rows) count += raw[yy * COLS + xx];
+              if (xx >= 0 && xx < DET_COLS && yy >= 0 && yy < detRows) count += raw[yy * DET_COLS + xx];
             }
           }
-          mask[y * COLS + x] = count >= 5 ? 1 : 0;
+          mask[y * DET_COLS + x] = count >= 5 ? 1 : 0;
+          on += mask[y * DET_COLS + x];
         }
+      }
+
+      // if more than half of the picture is "different" for a few seconds, the light changed or the camera
+      // moved. forget the old room and learn it again.
+      this.crowded = on / n > CROWDED ? this.crowded + dt : 0;
+      if (this.crowded > CROWDED_SECONDS) {
+        this.reset();
+        return null;
       }
 
       // the empty room keeps learning slowly. a body is learned much more slowly,
@@ -172,6 +213,62 @@
       return mask;
     },
   };
+
+  // the body model, loaded in the background with the same two scripts as the BodyGame (p5 and ml5)
+  const model = {
+    state: "idle", // idle | loading | ready | failed
+    seg: null,
+    result: null, // the newest answer from the model
+    at: 0, // when it came
+    crowded: 0,
+    get active() {
+      return this.state === "ready" && this.result && performance.now() - this.at < 2000;
+    },
+  };
+
+  function loadScript(src) {
+    return new Promise((resolve, reject) => {
+      const el = document.createElement("script");
+      el.src = src;
+      el.onload = resolve;
+      el.onerror = () => reject(new Error("could not load " + src));
+      document.head.appendChild(el);
+    });
+  }
+
+  async function loadModel() {
+    if (model.state !== "idle") return;
+    model.state = "loading";
+    const giveUp = setTimeout(() => {
+      if (model.state === "loading") model.state = "failed";
+    }, MODEL_TIMEOUT_MS);
+    try {
+      // p5 starts itself in "global mode" when there is a setup function, like in the BodyGame sketch.
+      // we do not draw with it. ml5 needs it for the mask picture.
+      if (!window.setup) {
+        window.setup = function () {
+          if (typeof window.noCanvas === "function") window.noCanvas();
+        };
+      }
+      await loadScript("https://cdn.jsdelivr.net/npm/p5@2.3.3/lib/p5.min.js");
+      if (window.p5 && !window.p5.instance) new window.p5();
+      await loadScript("https://unpkg.com/ml5@1/dist/ml5.min.js");
+      const seg = await window.ml5.bodySegmentation("SelfieSegmentation", { maskType: "person" });
+      if (model.state !== "loading") return; // gave up while waiting
+      model.seg = seg;
+      model.state = "ready";
+      if (camera.video) seg.detectStart(camera.video, gotResults);
+    } catch (error) {
+      model.state = "failed";
+    } finally {
+      clearTimeout(giveUp);
+    }
+  }
+
+  function gotResults(result) {
+    model.result = result;
+    model.at = performance.now();
+  }
 
   const camera = {
     state: "starting", // starting | calibrating | live | denied | unavailable | off
@@ -194,7 +291,7 @@
       case "calibrating":
         return ["CAMERA: LEARNING THE ROOM - STEP OUT OF THE PICTURE", false];
       case "live":
-        return ["CAMERA: LIVE - STEP IN", true];
+        return ["CAMERA: LIVE - STEP IN" + (model.active ? " (BODY MODEL)" : " (MOTION)"), true];
       case "denied":
         return ["CAMERA: BLOCKED - MOVE THE MOUSE OR TOUCH THE SCREEN", false];
       case "unavailable":
@@ -209,7 +306,7 @@
     camBtn.textContent = camera.stream ? "[ camera: on ]" : "[ camera: off ]";
   }
 
-  async function startCamera() {
+  async function startCamera(keepRoom) {
     if (camera.stream) return;
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
       camera.state = "unavailable";
@@ -233,8 +330,10 @@
       stage.appendChild(video);
       await video.play();
       camera.video = video;
-      detector.reset();
-      camera.state = "calibrating";
+      if (!keepRoom || !detector.bg) detector.reset();
+      camera.state = detector.calibrating ? "calibrating" : "live";
+      if (model.state === "ready") model.seg.detectStart(video, gotResults);
+      else loadModel();
     } catch (error) {
       stopCamera(false);
       const name = error && error.name;
@@ -244,6 +343,14 @@
   }
 
   function stopCamera(userChoice) {
+    if (model.state === "ready" && model.seg && camera.stream) {
+      try {
+        model.seg.detectStop();
+      } catch (error) {
+        /* nothing to stop */
+      }
+    }
+    model.result = null;
     if (camera.stream) camera.stream.getTracks().forEach((t) => t.stop());
     if (camera.video) camera.video.remove();
     camera.stream = null;
@@ -252,45 +359,87 @@
     refreshStatus();
   }
 
-  // look at the camera and turn it into a small grid of numbers
+  // the model's mask is a picture where the person is see-through (alpha under 128), the same as in the
+  // BodyGame (Ball.isOnBody). the mask is not mirrored, so we flip x here.
+  function fillFromModel() {
+    const mask = model.result.mask;
+    if (!mask || !mask.pixels) return false;
+    mask.loadPixels();
+    const mw = mask.width;
+    const mh = mask.height;
+    let on = 0;
+    const body = new Uint8Array(COLS * rows);
+    for (let i = 0; i < body.length; i++) {
+      const mx = Math.min(mw - 1, Math.max(0, Math.floor((1 - cellU[i]) * mw)));
+      const my = Math.min(mh - 1, Math.max(0, Math.floor(cellV[i] * mh)));
+      if (mask.pixels[(my * mw + mx) * 4 + 3] < 128) {
+        body[i] = 1;
+        on++;
+      }
+    }
+    // a sanity check: if almost the whole picture is "body" for a few seconds, the mask is not
+    // what we expect. stop using the model and go back to the motion detector.
+    model.crowded = on / body.length > 0.9 ? model.crowded + 1 : 0;
+    if (model.crowded > DETECT_FPS * 4) {
+      model.state = "failed";
+      try {
+        model.seg.detectStop();
+      } catch (error) {
+        /* nothing to stop */
+      }
+      return false;
+    }
+    for (let i = 0; i < body.length; i++) presence[i] += (body[i] - presence[i]) * 0.6;
+    return true;
+  }
+
+  // look at the camera and turn it into numbers
   function detect(now) {
     if (!camera.stream || !camera.video || camera.video.readyState < 2) return;
     if (now - camera.lastDetect < 1000 / DETECT_FPS) return;
+    const dt = Math.min(0.5, (now - camera.lastDetect) / 1000);
     camera.lastDetect = now;
 
     const v = camera.video;
-    const s = camera.sampler;
-    if (s.width !== COLS || s.height !== rows) {
-      s.width = COLS;
-      s.height = rows;
-      camera.sctx = s.getContext("2d", { willReadFrequently: true });
-    }
-    // cut the camera picture to the shape of the window (like object-fit: cover) and flip it like a mirror
     const vw = v.videoWidth;
     const vh = v.videoHeight;
     if (!vw || !vh) return;
-    const want = COLS / rows;
-    let sw = vw;
-    let sh = vw / want;
-    if (sh > vh) {
-      sh = vh;
-      sw = vh * want;
+    if (Math.abs(vw / vh - videoAspect) > 0.01) {
+      videoAspect = vw / vh;
+      buildMap();
     }
-    const sx = (vw - sw) / 2;
-    const sy = (vh - sh) / 2;
+    const wantRows = Math.round(DET_COLS / videoAspect);
+    const s = camera.sampler;
+    if (s.width !== DET_COLS || s.height !== wantRows) {
+      s.width = DET_COLS;
+      s.height = wantRows;
+      detRows = wantRows;
+      detector.reset();
+      camera.sctx = s.getContext("2d", { willReadFrequently: true });
+    }
+
+    // 1) the body model, when it is ready
+    const usingModel = model.active && fillFromModel();
+
+    // 2) the motion detector always keeps looking, so it is ready if the model stops
     camera.sctx.save();
     camera.sctx.scale(-1, 1);
-    camera.sctx.drawImage(v, sx, sy, sw, sh, -COLS, 0, COLS, rows);
+    camera.sctx.drawImage(v, -DET_COLS, 0, DET_COLS, detRows);
     camera.sctx.restore();
-    const data = camera.sctx.getImageData(0, 0, COLS, rows).data;
-
-    const mask = detector.process(data);
-    if (camera.state === "calibrating" && !detector.calibrating) {
-      camera.state = "live";
-      refreshStatus();
+    const mask = detector.process(camera.sctx.getImageData(0, 0, DET_COLS, detRows).data, dt);
+    if (!usingModel && mask) {
+      // the camera grid has the same mirrored view as the screen, so u and v pick the camera pixel
+      for (let i = 0; i < presence.length; i++) {
+        const dx = Math.min(DET_COLS - 1, Math.floor(cellU[i] * DET_COLS));
+        const dy = Math.min(detRows - 1, Math.floor(cellV[i] * detRows));
+        presence[i] += (mask[dy * DET_COLS + dx] - presence[i]) * 0.6;
+      }
     }
-    if (mask) {
-      for (let i = 0; i < mask.length; i++) presence[i] += ((mask[i] ? 1 : 0) - presence[i]) * 0.6;
+
+    const nextState = usingModel || !detector.calibrating ? "live" : "calibrating";
+    if (nextState !== camera.state || (nextState === "live" && statusEl.textContent.indexOf(usingModel ? "MODEL" : "MOTION") < 0)) {
+      camera.state = nextState;
+      refreshStatus();
     }
   }
 
@@ -437,7 +586,7 @@
 
   camBtn.addEventListener("click", () => {
     if (camera.stream) stopCamera(true);
-    else startCamera();
+    else startCamera(false);
   });
 
   fullBtn.addEventListener("click", () => {
@@ -462,7 +611,7 @@
       if (wasOn) stopCamera(false);
     } else if (wasOn) {
       wasOn = false;
-      startCamera();
+      startCamera(true);
     }
   });
   window.addEventListener("pagehide", () => stopCamera(false));
@@ -472,13 +621,11 @@
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
       buildGrid();
-      if (camera.stream) camera.state = "calibrating";
-      refreshStatus();
     }, 200);
   });
 
   buildGrid();
   refreshStatus();
-  startCamera();
+  startCamera(false);
   requestAnimationFrame(frame);
 })();
