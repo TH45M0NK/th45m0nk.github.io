@@ -45,6 +45,32 @@ body.project main.exhibition h1 {
   image-rendering: pixelated;
 }
 
+/* the geometry world: the live picture is square, so it fits the height of the window */
+.geometry {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  z-index: 1;
+}
+
+.stage [hidden] {
+  display: none;
+}
+
+/* black beside the square picture, but only once it is there */
+.stage.is-geometry .geometry {
+  background: #000;
+}
+
+/* while the geometry is live, nothing lies over it: no scanlines, no start button, and the title steps back */
+.stage.is-geometry::after,
+.stage.is-geometry .start,
+.stage.is-geometry .hud-title {
+  display: none;
+}
+
 /* VHS scanlines: dark thin lines laid over everything, a flat repeating pattern (no gradients of color) */
 .stage::after {
   content: "";

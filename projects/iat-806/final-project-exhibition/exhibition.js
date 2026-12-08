@@ -40,6 +40,7 @@
   const camBtn = document.getElementById("camera-toggle");
   const fullBtn = document.getElementById("fullscreen");
   const fpsEl = document.getElementById("fps");
+  const world = { open: false, camera: false, sound: true }; // the geometry world (see the buttons, part 6)
 
   // ---------------------------------------------------------------
   // 2. colors, read from the website
@@ -313,6 +314,7 @@
     }
   }
   function refreshStatus() {
+    if (world.open) return; // the geometry world has its own words
     const [words, live] = describeCamera();
     setStatus(words, live);
     camBtn.textContent = camera.stream ? "[ camera: on ]" : "[ camera: off ]";
@@ -344,6 +346,7 @@
       camera.video = video;
       if (!keepRoom || !detector.bg) detector.reset();
       camera.state = detector.calibrating ? "calibrating" : "live";
+      if (world.open) return stopCamera(false); // the geometry opened while the camera was still starting
       if (model.state === "ready") model.seg.detectStart(video, gotResults);
       else loadModel();
     } catch (error) {
@@ -628,6 +631,7 @@
 
   let last = performance.now();
   function frame(now) {
+    if (world.open) return; // resting while the geometry world is open
     const dt = Math.min(0.1, (now - last) / 1000);
     last = now;
     detect(now);
@@ -641,19 +645,76 @@
   // ---------------------------------------------------------------
   // 6. the buttons
   // ---------------------------------------------------------------
-  startBtn.addEventListener("click", () => {
-    // the first stage of the exhibition is this screen. the geometry world comes next, so for now the
-    // button flashes and tells the page (and anything listening) that somebody pressed start.
+  // See Your Geometry: show the running TouchDesigner picture (geometry-live.js). it works on the computer
+  // where TouchDesigner runs. everywhere else the window says so and stays as it is.
+  const geoVideo = document.getElementById("geometry");
+  const backBtn = document.getElementById("back");
+  const soundBtn = document.getElementById("sound");
+
+  function showWorld(open) {
+    world.open = open;
+    stage.classList.toggle("is-geometry", open);
+    geoVideo.hidden = !open;
+    backBtn.hidden = !open;
+    soundBtn.hidden = !open;
+    camBtn.hidden = open;
+  }
+
+  function leaveWorld(words) {
+    if (!world.open) return;
+    showWorld(false);
+    geoVideo.srcObject = null;
+    last = performance.now();
+    requestAnimationFrame(frame); // the pixels wake up again
+    if (world.camera && !document.hidden) startCamera(true);
+    else if (world.camera) wasOn = true;
+    refreshStatus();
+    if (words) {
+      setStatus(words, false);
+      setTimeout(refreshStatus, 4000);
+    }
+  }
+
+  // the frame counter now counts the pictures that arrive from TouchDesigner
+  function countGeometry(now) {
+    if (!world.open) return;
+    countFps(now);
+    geoVideo.requestVideoFrameCallback(countGeometry);
+  }
+
+  startBtn.addEventListener("click", async () => {
     startBtn.classList.add("is-pressed");
     startBtn.disabled = true;
     window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
     setStatus("LOADING YOUR GEOMETRY...", true);
-    setTimeout(() => {
+    try {
+      geoVideo.hidden = false;
+      await window.GeometryLive.connect(geoVideo, () => leaveWorld("THE GEOMETRY WORLD HAS STOPPED"));
+      // the camera and the pixels rest while the geometry is live, so TouchDesigner keeps the whole computer
+      world.camera = !!camera.stream || camera.state === "starting";
+      showWorld(true);
+      if (camera.stream) stopCamera(false);
+      setStatus("YOUR GEOMETRY: LIVE", true);
+      geoVideo.requestVideoFrameCallback(countGeometry);
+    } catch (error) {
+      geoVideo.hidden = true;
+      setStatus("THE GEOMETRY WORLD ONLY OPENS AT THE EXHIBITION", false);
+      setTimeout(refreshStatus, 4000);
+    } finally {
       startBtn.classList.remove("is-pressed");
       startBtn.disabled = false;
-      setStatus("THE GEOMETRY WORLD IS NOT CONNECTED YET", false);
-      setTimeout(refreshStatus, 3000);
-    }, 900);
+    }
+  });
+
+  backBtn.addEventListener("click", () => {
+    leaveWorld();
+    window.GeometryLive.close();
+  });
+
+  soundBtn.addEventListener("click", () => {
+    world.sound = !world.sound;
+    window.GeometryLive.setSound(world.sound);
+    soundBtn.textContent = world.sound ? "[ sound: on ]" : "[ sound: off ]";
   });
 
   camBtn.addEventListener("click", () => {
