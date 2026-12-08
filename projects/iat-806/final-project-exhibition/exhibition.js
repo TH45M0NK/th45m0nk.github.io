@@ -655,14 +655,14 @@
   // ---------------------------------------------------------------
   // See Your Geometry: show the running TouchDesigner picture (geometry-live.js). it works on the computer
   // where TouchDesigner runs. everywhere else the window says so and stays as it is.
-  const geoVideo = document.getElementById("geometry");
+  const geoView = document.getElementById("geometry");
   const backBtn = document.getElementById("back");
   const soundBtn = document.getElementById("sound");
 
   function showWorld(open) {
     world.open = open;
     stage.classList.toggle("is-geometry", open);
-    geoVideo.hidden = !open;
+    geoView.hidden = !open;
     backBtn.hidden = !open;
     soundBtn.hidden = !open;
     camBtn.hidden = open;
@@ -671,7 +671,6 @@
   function leaveWorld(words) {
     if (!world.open) return;
     showWorld(false);
-    geoVideo.srcObject = null;
     last = performance.now();
     requestAnimationFrame(frame); // the pixels wake up again
     if (world.camera && !document.hidden) startCamera(true);
@@ -683,9 +682,7 @@
 
   // the frame counter now counts the pictures that arrive from TouchDesigner
   function countGeometry(now) {
-    if (!world.open) return;
-    countFps(now);
-    geoVideo.requestVideoFrameCallback(countGeometry);
+    if (world.open) countFps(now);
   }
 
   startBtn.addEventListener("click", async () => {
@@ -694,16 +691,15 @@
     window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
     say("LOADING YOUR GEOMETRY...", true, 21000);
     try {
-      geoVideo.hidden = false;
-      await window.GeometryLive.connect(geoVideo, () => leaveWorld("THE GEOMETRY WORLD HAS STOPPED"));
+      geoView.hidden = false;
+      await window.GeometryLive.connect(geoView, () => leaveWorld("THE GEOMETRY WORLD HAS STOPPED"), countGeometry);
       // the camera and the pixels rest while the geometry is live, so TouchDesigner keeps the whole computer
       world.camera = !!camera.stream || camera.state === "starting";
       showWorld(true);
       if (camera.stream) stopCamera(false);
       setStatus("YOUR GEOMETRY: LIVE", true);
-      geoVideo.requestVideoFrameCallback(countGeometry);
     } catch (error) {
-      geoVideo.hidden = true;
+      geoView.hidden = true;
       say("THE GEOMETRY WORLD ONLY OPENS AT THE EXHIBITION", false, 5000);
     } finally {
       startBtn.classList.remove("is-pressed");
