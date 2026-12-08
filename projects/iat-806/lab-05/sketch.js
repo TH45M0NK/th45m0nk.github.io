@@ -34,13 +34,14 @@ class Ball {
     this.r = r;
   }
   change(byHowMuch) {
-    this.changeSize += random(-byHowMuch, byHowMuch);
+    this.changeSize(byHowMuch);
     this.move(byHowMuch);
     this.show();
   }
 
   changeSize(byHowMuch) {
     this.r += random(-byHowMuch, byHowMuch);
+    this.r = constrain(this.r, 1, 6);
   }
 
   move(byHowMuch) {
