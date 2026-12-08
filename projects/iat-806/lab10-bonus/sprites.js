@@ -16,7 +16,7 @@ const PAL = {
   sneaky: { k: "#0b0912", p: "#3b2a63", P: "#6a4cb0", y: "#ffe14a" },
   showoff: { k: "#16121f", o: "#f08a24", O: "#c4621a", y: "#ffd84a", g: "#4a8a3a", a: "#56627a", A: "#2e3646", r: "#a8322f" },
   friend: { k: "#16121f", w: "#fdfbf4", W: "#d9d4c6", g: "#4fa05a", r: "#e0504f", p: "#ffb3b3" },
-  props: { k: "#0e0c16", s: "#6f7a8a", S: "#4c5566", m: "#3e6b4a", t: "#3a2a22", T: "#241a16", y: "#ffd84a", o: "#f08a24", O: "#c4621a", g: "#4a8a3a", i: "#2b2f3d", b: "#e8e0c8" },
+  props: { k: "#0e0c16", s: "#8a86a8", S: "#5d5a7c", m: "#3e6b4a", t: "#3a2a22", T: "#241a16", y: "#ffd84a", o: "#f08a24", O: "#c4621a", g: "#4a8a3a", i: "#2b2f3d", b: "#e8e0c8", u: "#8a5cf0", U: "#e6d6ff", n: "#7a5236", N: "#523624", c: "#a9aac7", a: "#7d7e9c", d: "#3a3752" },
 };
 
 // each character: 13 body rows, then 3 leg rows for the standing pose (A) and the walking pose (B)
@@ -189,6 +189,48 @@ const PROP_ART = {
     ".koooook",
     "..kkkk..",
   ],
+  brazier: [
+    "..u..u..",
+    ".uUuuUu.",
+    ".uUUUUu.",
+    "..uUUu..",
+    ".kkkkkk.",
+    "..kddk..",
+    "..kddk..",
+    "..kddk..",
+    ".kddddk.",
+    "kddaaddk",
+    "kkkkkkkk",
+  ],
+  barrel: [
+    ".kkkkkk.",
+    "knnnnnnk",
+    "kNnnnnNk",
+    "kkkkkkkk",
+    "knnnnnnk",
+    "kNnnnnNk",
+    "kkkkkkkk",
+    "knnnnnnk",
+    ".kkkkkk.",
+  ],
+  crate: [
+    "kkkkkkkkk",
+    "knnnnnnnk",
+    "kNnnnnnNk",
+    "knNnnnNnk",
+    "knnNnNnnk",
+    "knNnnnNnk",
+    "kNnnnnnNk",
+    "knnnnnnnk",
+    "kkkkkkkkk",
+  ],
+  rubble: [
+    "...kkk....",
+    "..kcccak..",
+    ".kcccaaakk",
+    "kcaaaaddck",
+    "kkkkkkkkkk",
+  ],
   tree: [
     "..........kk..........",
     ".kk......ktk......kk..",
@@ -207,6 +249,30 @@ const PROP_ART = {
     "....kkkkkkkk..........",
   ],
 };
+
+// Back views. The same body, with the face painted over (rows = which rows, map = which letters
+// become which, cols = optional range of columns). The game picks front or back from the way
+// a character walks, and flips the picture for left and right: that makes four facings.
+const BACK = {
+  hero: { rows: [3, 6], map: { w: "h", k: "h", o: "h" } },
+  brave: { rows: [4, 7], map: { k: "b" } },
+  timid: { rows: [4, 7], map: { k: "w", c: "w" } },
+  sneaky: { rows: [3, 5], map: { k: "p", y: "p" } },
+  showoff: { rows: [4, 7], map: { k: "o", y: "o" } },
+  friend: { rows: [5, 7], map: { k: "w", p: "w" }, cols: [4, 11] },
+};
+
+function backBody(name) {
+  const b = BACK[name];
+  return ART[name].body.map((row, y) => {
+    if (y < b.rows[0] || y > b.rows[1]) return row;
+    let first = row.search(/[^.]/);
+    let last = row.length - 1 - [...row].reverse().join("").search(/[^.]/);
+    const from = b.cols ? b.cols[0] : first + 1;
+    const to = b.cols ? b.cols[1] : last - 1;
+    return [...row].map((ch, x) => (x >= from && x <= to && b.map[ch] ? b.map[ch] : ch)).join("");
+  });
+}
 
 // turns a text map into a p5 picture (call this once p5 is ready)
 function pictureFrom(rows, palette) {
@@ -241,11 +307,16 @@ function buildPictures() {
     // the same pictures painted all white: shown for a moment when a creature is hit
     const white = {};
     for (const letter in PAL[name]) white[letter] = "#ffffff";
+    const back = backBody(name);
     SPRITES[name] = {
       idle: pictureFrom(a.body.concat(a.A), PAL[name]),
       step: pictureFrom(a.body.concat(a.B), PAL[name]),
       idleW: pictureFrom(a.body.concat(a.A), white),
       stepW: pictureFrom(a.body.concat(a.B), white),
+      bidle: pictureFrom(back.concat(a.A), PAL[name]),
+      bstep: pictureFrom(back.concat(a.B), PAL[name]),
+      bidleW: pictureFrom(back.concat(a.A), white),
+      bstepW: pictureFrom(back.concat(a.B), white),
     };
   }
   for (const name in PROP_ART) PROPS[name] = pictureFrom(PROP_ART[name], PAL.props);

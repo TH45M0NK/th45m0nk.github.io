@@ -42,6 +42,33 @@ const OX = 160; // where the top corner of the island sits on the screen
 const OY = 34;
 const KX = 0.6;
 const KY = 0.3;
+const EDGE = 10; // characters stay this far from the edge of the island (the walls stand there)
+
+// the three stone buildings in the corners (x0, y0, x1, y1). Nobody can walk into them.
+const BLOCKS = [
+  { x0: 0, y0: 0, x1: 30, y1: 30 }, // the gatehouse at the back
+  { x0: WORLD - 26, y0: 0, x1: WORLD, y1: 26 }, // the tower on the right
+  { x0: 0, y0: WORLD - 26, x1: 26, y1: WORLD }, // the tower on the left
+];
+
+// keeps a position on the walkable ground: inside the walls and outside the buildings
+function keepOnGround(o) {
+  o.x = constrain(o.x, EDGE, WORLD - EDGE);
+  o.y = constrain(o.y, EDGE, WORLD - EDGE);
+  for (const b of BLOCKS) {
+    if (o.x > b.x0 && o.x < b.x1 && o.y > b.y0 && o.y < b.y1) {
+      // pushed out through the nearest side
+      const out = [o.x - b.x0, b.x1 - o.x, o.y - b.y0, b.y1 - o.y];
+      const side = out.indexOf(min(...out));
+      if (side === 0) o.x = b.x0;
+      else if (side === 1) o.x = b.x1;
+      else if (side === 2) o.y = b.y0;
+      else o.y = b.y1;
+      o.x = constrain(o.x, EDGE, WORLD - EDGE);
+      o.y = constrain(o.y, EDGE, WORLD - EDGE);
+    }
+  }
+}
 
 function iso(x, y) {
   return { x: OX + (x - y) * KX, y: OY + (x + y) * KY };
@@ -61,6 +88,7 @@ let hero;
 let friend = null;
 let particles = [];
 let fx = [];
+let frontLayer; // the iron fence at the front, drawn in front of everybody
 let canvasEl;
 
 const mouse = { x: WORLD / 2, y: WORLD * 0.7, bx: 160, by: 120 };
@@ -99,6 +127,7 @@ function setup() {
   buildPictures();
   pg = makeLayer();
   sceneLayer = makeLayer();
+  frontLayer = makeLayer();
   buildScene();
   newGame();
 
@@ -196,8 +225,8 @@ function onPointerMove(e) {
   mouse.bx = ((e.clientX - rect.left) / rect.width) * BUF_W;
   mouse.by = ((e.clientY - rect.top) / rect.height) * BUF_H;
   const w = worldFrom(mouse.bx, mouse.by);
-  mouse.x = constrain(w.x, 6, WORLD - 6);
-  mouse.y = constrain(w.y, 6, WORLD - 6);
+  mouse.x = constrain(w.x, EDGE, WORLD - EDGE);
+  mouse.y = constrain(w.y, EDGE, WORLD - EDGE);
 }
 
 function onPointerDown(e) {
@@ -227,15 +256,27 @@ function onKeyDown(e) {
 function newGame() {
   randomSeed(11);
   props = [];
-  const kinds = ["grave", "grave", "grave", "grave", "grave", "grave", "cross", "cross", "cross", "cross", "lantern", "lantern", "lantern", "lantern", "pumpkin", "pumpkin", "pumpkin", "tree", "tree", "tree", "tree"];
+  // the buildings first: they are drawn as props so characters can stand in front of or behind them
+  const gate = gateImage(30, 36);
+  props.push({ x: 30, y: 30, kind: "gate", img: gate.img, ox: gate.ox, oy: gate.oy, hide: false, shadow: false });
+  const towerR = towerImage(26, 30, false);
+  props.push({ x: WORLD, y: 26, kind: "tower", img: towerR.img, ox: towerR.ox, oy: towerR.oy, hide: false, shadow: false });
+  const towerL = towerImage(26, 26, true); // this one is a ruin
+  props.push({ x: 26, y: WORLD, kind: "tower", img: towerL.img, ox: towerL.ox, oy: towerL.oy, hide: false, shadow: false });
+
+  // then the things that stand around the graveyard
+  const kinds = ["grave", "grave", "grave", "grave", "grave", "grave", "cross", "cross", "cross", "cross", "lantern", "lantern", "brazier", "brazier", "brazier", "brazier", "pumpkin", "pumpkin", "tree", "tree", "tree", "tree", "barrel", "barrel", "crate", "crate", "rubble", "rubble", "rubble"];
   for (const kind of kinds) {
-    for (let tries = 0; tries < 40; tries++) {
-      const x = random(18, WORLD - 18);
-      const y = random(18, WORLD - 18);
+    for (let tries = 0; tries < 60; tries++) {
+      const x = random(EDGE + 8, WORLD - EDGE - 8);
+      const y = random(EDGE + 8, WORLD - EDGE - 8);
       const nearHero = dist(x, y, WORLD / 2, WORLD * 0.7) < 45;
-      const nearOther = props.some((p) => dist(x, y, p.x, p.y) < 30);
-      if (!nearHero && !nearOther) {
-        props.push({ x, y, kind, img: PROPS[kind], hide: kind !== "lantern" });
+      const nearOther = props.some((p) => dist(x, y, p.x, p.y) < 26);
+      const inBlock = BLOCKS.some((b) => x > b.x0 - 12 && x < b.x1 + 12 && y > b.y0 - 12 && y < b.y1 + 12);
+      if (!nearHero && !nearOther && !inBlock) {
+        const img = PROPS[kind];
+        // hide = a creature can duck behind it. shadow = it gets a shadow on the ground
+        props.push({ x, y, kind, img, ox: img.width / 2, oy: img.height - 2, hide: !["lantern", "brazier", "rubble"].includes(kind), shadow: true });
         break;
       }
     }
@@ -247,9 +288,9 @@ function newGame() {
   for (let i = 0; i < 14; i++) {
     let x, y;
     do {
-      x = random(20, WORLD - 20);
-      y = random(20, WORLD - 20);
-    } while (dist(x, y, hero.x, hero.y) < 115);
+      x = random(EDGE + 10, WORLD - EDGE - 10);
+      y = random(EDGE + 10, WORLD - EDGE - 10);
+    } while (dist(x, y, hero.x, hero.y) < 115 || BLOCKS.some((b) => x > b.x0 - 10 && x < b.x1 + 10 && y > b.y0 - 10 && y < b.y1 + 10));
     const c = new Creature(x, y, new (random(RIVALS))());
     if (random() < 0.2) c.setState(STATES.sleeping); // a few start asleep
     creatures.push(c);
@@ -282,6 +323,9 @@ class Creature {
     this.free = false; // true = may leave the island (the friend, when leaving)
     this.speech = null;
     this.talkWait = 0;
+    this.back = false; // true = walking away from the viewer (shows the back of the head)
+    this.phase = random(80); // so that they do not all breathe at the same moment
+    this.fist = 0; // frames left of a punch (the friend)
   }
 
   // the way IN to every state goes through here
@@ -321,6 +365,7 @@ class Creature {
   update(target) {
     this.timer++;
     if (this.flash > 0) this.flash--;
+    if (this.fist > 0) this.fist--;
     if (this.talkWait > 0) this.talkWait--;
     if (this.speech && --this.speech.t <= 0) this.speech = null;
     this.moved = 0;
@@ -387,10 +432,7 @@ class Creature {
         break;
     }
 
-    if (!this.free) {
-      this.x = constrain(this.x, 6, WORLD - 6);
-      this.y = constrain(this.y, 6, WORLD - 6);
-    }
+    if (!this.free) keepOnGround(this);
     this.anim += this.moved * 2.4;
   }
 
@@ -401,7 +443,9 @@ class Creature {
     this.x += dx;
     this.y += dy;
     const sx = (dx - dy) * KX;
-    if (abs(sx) > 0.02) this.face = sx > 0 ? 1 : -1;
+    const sy = (dx + dy) * KY;
+    if (abs(sx) > 0.02) this.face = sx > 0 ? 1 : -1; // left or right on the screen
+    if (abs(sy) > 0.03) this.back = sy < 0; // walking up the screen = we see its back
     this.moved += sqrt(dx * dx + dy * dy);
   }
 
@@ -474,7 +518,7 @@ class Creature {
     const walking = floor(this.anim / 7) % 2 === 1;
     const white = this.flash > 0 && this.flash % 4 < 2;
     const t = this.timer;
-    let opt = { face: this.face, step: walking, white: white };
+    let opt = { face: this.face, step: walking, white: white, back: this.back };
     let sy = p.y - hop;
 
     switch (this.state) {
@@ -502,6 +546,7 @@ class Creature {
         break;
 
       case STATES.dizzy:
+        opt.back = false;
         opt.dx = sin(t * 0.35) * 2; // wobbling
         for (let i = 0; i < 3; i++) {
           const a = t * 0.2 + (i * TWO_PI) / 3;
@@ -510,6 +555,7 @@ class Creature {
         break;
 
       case STATES.sleeping:
+        opt.back = false;
         opt.squash = 0.78; // curled up
         opt.step = false;
         for (let i = 0; i < 3; i++) {
@@ -524,6 +570,7 @@ class Creature {
         break;
 
       case STATES.dancing:
+        opt.back = false;
         sy -= abs(sin(t * 0.26)) * 5; // hopping
         opt.face = floor(t / 12) % 2 ? 1 : -1;
         opt.step = floor(t / 6) % 2 === 0;
@@ -531,6 +578,7 @@ class Creature {
         break;
 
       case STATES.dead:
+        opt.back = false;
         opt.rotate = HALF_PI * this.face; // lying on its back
         opt.step = false;
         glyph(g, G_X, p.x - 1 + this.face * 3, sy - 9, "#16121f");
@@ -542,7 +590,24 @@ class Creature {
         break;
     }
 
+    // breathing: when standing still the body rises and falls by one pixel
+    if (this.moved < 0.05 && !opt.rotate && !opt.squash) opt.dy = (opt.dy || 0) - (floor((game.tick + this.phase) / 26) % 2);
+
     drawSprite(g, key, p.x, sy, opt);
+
+    // a punch: the arm shoots out sideways and ends in a red mitten
+    if (this.fist > 0) {
+      const reach = 6 + (12 - this.fist) * 0.9;
+      const fx0 = p.x + this.face * 4;
+      const fx1 = p.x + this.face * (4 + reach);
+      g.stroke("#fdfbf4");
+      g.strokeWeight(2);
+      g.line(fx0, sy - 8, fx1, sy - 8);
+      g.strokeWeight(1);
+      g.noStroke();
+      g.fill("#e0504f");
+      g.rect(round(fx1) - 1 + (this.face > 0 ? 1 : -2), sy - 10, 3, 4);
+    }
   }
 }
 
@@ -581,6 +646,7 @@ class Hero {
     this.trail = [];
     this.speech = null;
     this.talkWait = 0;
+    this.back = false;
   }
 
   get busy() {
@@ -595,6 +661,7 @@ class Hero {
     this.atk = { t: 0, dir: dir, fx: this.x, fy: this.y, tx: this.x + cos(dir) * reach, ty: this.y + sin(dir) * reach };
     const sx = (cos(dir) - sin(dir)) * KX;
     if (abs(sx) > 0.05) this.face = sx > 0 ? 1 : -1;
+    this.back = cos(dir) + sin(dir) < 0; // dashing up the screen: we see his back
   }
 
   update() {
@@ -617,12 +684,12 @@ class Hero {
         this.y += dy;
         const sx = (dx - dy) * KX;
         if (abs(sx) > 0.05) this.face = sx > 0 ? 1 : -1;
+        if (abs(dx + dy) * KY > 0.05) this.back = dx + dy < 0;
         this.moved = step;
       }
     }
     this.anim += this.moved * 1.6;
-    this.x = constrain(this.x, 6, WORLD - 6);
-    this.y = constrain(this.y, 6, WORLD - 6);
+    keepOnGround(this);
   }
 
   // ----- Storm Slash: a dash, then three strokes -----
@@ -717,7 +784,15 @@ class Hero {
 
     const walking = floor(this.anim / 7) % 2 === 1;
     let sy = p.y;
-    const opt = { face: this.face, step: walking };
+    const opt = { face: this.face, step: walking, back: this.back };
+    // a lunge: leaning into the dash, with wind streaks trailing behind
+    if (this.atk && this.atk.t <= 10) {
+      opt.dx = this.face * 1.5;
+      g.stroke(255, 255, 255, 150);
+      for (let i = 0; i < 3; i++) g.line(p.x - this.face * 6, p.y - 5 - i * 4, p.x - this.face * (14 + i * 4), p.y - 5 - i * 4);
+      g.noStroke();
+    }
+    if (!this.busy && this.moved < 0.05) opt.dy = -(floor(game.tick / 26) % 2); // breathing
     if (this.sp) {
       // crouches while charging, then stands tall with the blade raised
       sy -= this.sp.t < 34 ? 0 : abs(sin(this.sp.t * 0.5)) * 1;
@@ -901,6 +976,7 @@ function friendLogic() {
     const p = iso(f.x, f.y);
     Sfx.hit();
     game.shake = 8;
+    puff(f.x, f.y);
     fx.push({ t: 0, max: 22, layer: "buf", draw: (g, k) => ringFx(g, p.x, p.y, 8 + k * 80, 220 - k * 220) });
     for (const c of creatures) {
       if (dist(f.x, f.y, c.x, c.y) < 120 && (c.state === STATES.chasing || c.state === STATES.wandering || c.state === STATES.sleeping)) {
@@ -931,6 +1007,7 @@ function friendLogic() {
 
 function friendAttack(f) {
   f.cool = 40;
+  f.fist = 12; // the arm shoots out
   f.punches++;
   const kick = f.punches % 3 === 0; // every third attack is a spinning kick that hits all around
   const range = kick ? 36 : 22;
@@ -975,11 +1052,20 @@ function update() {
 
   for (const c of creatures) c.update(hero);
   separate(creatures);
+  for (const c of creatures) keepOnGround(c); // the pushing apart must not push anyone into a wall
   if (friend) {
     friend.update(friend.target || hero);
     friendLogic();
   }
 
+  // ghost flames rising from the braziers
+  if (game.tick % 2 === 0) {
+    for (const pr of props) {
+      if (pr.kind !== "brazier") continue;
+      const s = iso(pr.x, pr.y);
+      particles.push({ x: s.x + random(-2, 2), y: s.y - 10, vx: random(-0.12, 0.12), vy: -0.45, g: -0.005, life: 14, max: 14, col: random() < 0.5 ? "#8a5cf0" : "#e6d6ff", size: 1 });
+    }
+  }
   for (const p of particles) {
     p.x += p.vx;
     p.y += p.vy;
@@ -1033,16 +1119,17 @@ function render() {
   const g = pg;
   g.image(sceneLayer, 0, 0);
 
-  // lantern glow on the ground (a little flicker)
+  // light on the ground around lanterns (yellow) and braziers (purple ghost flame), flickering
   for (const p of props) {
-    if (p.kind !== "lantern") continue;
+    if (p.kind !== "lantern" && p.kind !== "brazier") continue;
     const s = iso(p.x, p.y);
     const f = 22 + sin(frameCount * 0.13 + p.x) * 5 + random(-2, 2);
+    const purple = p.kind === "brazier";
     g.noStroke();
-    g.fill(255, 205, 90, f * 0.5);
-    g.ellipse(s.x, s.y, 54, 26);
-    g.fill(255, 205, 90, f);
-    g.ellipse(s.x, s.y, 30, 14);
+    g.fill(purple ? 150 : 255, purple ? 100 : 205, purple ? 255 : 90, f * 0.5);
+    g.ellipse(s.x, s.y, purple ? 66 : 54, purple ? 32 : 26);
+    g.fill(purple ? 190 : 255, purple ? 140 : 205, purple ? 255 : 90, f);
+    g.ellipse(s.x, s.y, purple ? 36 : 30, purple ? 16 : 14);
   }
 
   // everything that stands on the ground is drawn from the back to the front
@@ -1053,6 +1140,7 @@ function render() {
   things.push({ depth: hero.x + hero.y + 0.5, draw: () => hero.show(g) });
   things.sort((a, b) => a.depth - b.depth);
   for (const t of things) t.draw();
+  g.image(frontLayer, 0, 0); // the iron fence, in front of everybody
 
   // the target marker on the ground (where the mouse points)
   const m = iso(mouse.x, mouse.y);
@@ -1061,11 +1149,11 @@ function render() {
   g.quad(m.x, m.y - 3, m.x + 6, m.y, m.x, m.y + 3, m.x - 6, m.y);
   g.noStroke();
 
-  // thin fog drifting across
-  g.fill(190, 205, 235, 16);
-  for (let i = 0; i < 4; i++) {
-    const x = ((frameCount * (0.08 + i * 0.03) + i * 90) % 440) - 60;
-    g.ellipse(x, 90 + i * 28, 150, 22);
+  // thin purple mist drifting across the ground
+  for (let i = 0; i < 5; i++) {
+    const x = ((frameCount * (0.07 + i * 0.03) + i * 80) % 460) - 70;
+    g.fill(i % 2 ? 175 : 150, i % 2 ? 160 : 130, 235, 16);
+    g.ellipse(x, 84 + i * 24, 160, 20);
   }
 
   // particles and effects
@@ -1119,10 +1207,12 @@ function render() {
 
 function drawProp(g, p) {
   const s = iso(p.x, p.y);
-  g.noStroke();
-  g.fill(0, 0, 0, 60);
-  g.ellipse(s.x, s.y, p.img.width + 2, 5);
-  g.image(p.img, round(s.x - p.img.width / 2), round(s.y - p.img.height + 2));
+  if (p.shadow) {
+    g.noStroke();
+    g.fill(0, 0, 0, 60);
+    g.ellipse(s.x, s.y, p.img.width + 2, 5);
+  }
+  g.image(p.img, round(s.x - p.ox), round(s.y - p.oy));
 }
 
 // ---------------------------------------------------------------
@@ -1134,105 +1224,218 @@ function buildScene() {
   randomSeed(5);
   g.noStroke();
 
-  // night sky in bands
+  // night sky in bands: deep blue at the top, purple at the horizon
   for (let y = 0; y < BUF_H; y += 4) {
     const k = y / BUF_H;
-    g.fill(lerp(8, 34, k), lerp(8, 24, k), lerp(26, 62, k));
+    g.fill(lerp(10, 52, k), lerp(8, 30, k), lerp(34, 84, k));
     g.rect(0, y, BUF_W, 4);
   }
   for (let i = 0; i < 70; i++) {
     g.fill(255, 255, random(200, 255), random(90, 220));
     g.rect(floor(random(BUF_W)), floor(random(70)), 1, 1);
   }
-  // the moon
-  g.fill(244, 236, 200);
+  // purple clouds, with a lighter lip where the moon touches them
+  for (const [cx, cy, cw] of [[40, 40, 70], [110, 22, 54], [210, 50, 80], [300, 62, 60]]) {
+    g.fill(70, 50, 120, 120);
+    g.ellipse(cx, cy, cw, 12);
+    g.ellipse(cx + 12, cy - 4, cw * 0.6, 10);
+    g.fill(120, 100, 170, 70);
+    g.ellipse(cx - 6, cy - 2, cw * 0.5, 4);
+  }
+  // the moon, with a halo
+  g.fill(190, 170, 240, 40);
+  g.ellipse(268, 26, 46, 46);
+  g.fill(244, 236, 205);
   g.ellipse(268, 26, 26, 26);
-  g.fill(214, 204, 168);
+  g.fill(214, 204, 172);
   g.ellipse(262, 22, 6, 6);
   g.ellipse(272, 31, 5, 5);
   g.ellipse(275, 20, 3, 3);
-  // the sea under the island
-  g.fill(14, 18, 38);
+  // the sea under the island, with white-capped waves
+  g.fill(16, 14, 40);
   g.rect(0, 150, BUF_W, 50);
-  g.fill(24, 32, 62);
-  for (let i = 0; i < 24; i++) g.rect(floor(random(BUF_W)), floor(random(158, 198)), floor(random(6, 16)), 1);
+  for (let i = 0; i < 60; i++) {
+    const wx = floor(random(BUF_W));
+    const wy = floor(random(156, 198));
+    g.fill(34, 40, 92);
+    g.rect(wx, wy, floor(random(8, 18)), 1);
+    if (i % 3 === 0) {
+      g.fill(110, 120, 190);
+      g.rect(wx + 2, wy - 1, floor(random(3, 7)), 1);
+    }
+  }
 
-  // a crooked old house far back (a silhouette with two lit windows)
-  const hx = 160;
-  const hy = 44;
-  g.fill(20, 16, 34);
-  g.rect(hx - 20, hy - 22, 40, 22);
-  g.triangle(hx - 24, hy - 22, hx, hy - 42, hx + 24, hy - 22);
-  g.rect(hx + 12, hy - 40, 5, 14);
-  g.rect(hx - 28, hy - 14, 10, 14);
-  g.triangle(hx - 30, hy - 14, hx - 23, hy - 26, hx - 16, hy - 14);
-  g.fill(255, 214, 90);
-  g.rect(hx - 10, hy - 16, 4, 5);
-  g.rect(hx + 5, hy - 16, 4, 5);
-  g.rect(hx - 25, hy - 8, 3, 4);
-
-  // cliff sides, then the grid of ground tiles
+  // the cliffs under the island: purple rock with strata and moss hanging over the edge
   const L = iso(0, WORLD);
   const B = iso(WORLD, WORLD);
   const R = iso(WORLD, 0);
-  const thick = 14;
-  g.fill(30, 34, 44);
+  const thick = 16;
+  g.fill(46, 40, 70);
   g.quad(L.x, L.y, B.x, B.y, B.x, B.y + thick, L.x, L.y + thick);
-  g.fill(18, 20, 28);
+  g.fill(30, 26, 50);
   g.quad(B.x, B.y, R.x, R.y, R.x, R.y + thick, B.x, B.y + thick);
-  g.stroke(14, 16, 24);
-  for (let i = 1; i < 12; i++) {
-    const a = iso((WORLD / 12) * i, WORLD);
-    g.line(a.x, a.y, a.x, a.y + thick - (i % 3));
-    const b = iso(WORLD, (WORLD / 12) * i);
-    g.line(b.x, b.y, b.x, b.y + thick - (i % 4));
+  g.stroke(24, 20, 40);
+  for (let i = 1; i < 14; i++) {
+    const a = iso((WORLD / 14) * i, WORLD);
+    g.line(a.x, a.y, a.x, a.y + thick - (i % 4) * 2);
+    const b = iso(WORLD, (WORLD / 14) * i);
+    g.line(b.x, b.y, b.x, b.y + thick - (i % 5) * 2);
+  }
+  g.stroke(60, 54, 90, 120);
+  for (let r = 1; r < 3; r++) {
+    g.line(L.x, L.y + r * 5, B.x, B.y + r * 5);
+    g.line(B.x, B.y + r * 5, R.x, R.y + r * 5);
   }
   g.noStroke();
+  g.fill(70, 120, 84);
+  for (let i = 0; i < 40; i++) {
+    const t = random();
+    const onLeft = i % 2 === 0;
+    const a = onLeft ? iso(WORLD * t, WORLD) : iso(WORLD, WORLD * t);
+    g.rect(round(a.x), round(a.y), 2, floor(random(2, 6)));
+  }
 
+  // the ground: a grid of stone tiles, each one of a few kinds
   const N = 13;
   const T = WORLD / N;
+  const kinds = {};
   for (let i = 0; i < N; i++) {
     for (let j = 0; j < N; j++) {
       const path = i === 6 || j === 6; // two crossing paths
-      const checker = (i + j) % 2 === 0;
-      if (path) g.fill(checker ? "#566170" : "#4d5766");
-      else g.fill(checker ? "#2d4140" : "#283a3c");
+      const r = random();
+      kinds[i + "," + j] = path ? (r < 0.15 ? "cracked" : "path") : r < 0.1 ? "dark" : r < 0.22 ? "moss" : r < 0.32 ? "cracked" : r < 0.4 ? "moonlit" : "stone";
+    }
+  }
+  // two open graves in the stone
+  kinds["3,9"] = "grave";
+  kinds["10,3"] = "grave";
+  const colors = {
+    stone: ["#5a5678", "#545070"],
+    path: ["#76729a", "#6e6a92"],
+    dark: ["#433f5f", "#3e3a59"],
+    moss: ["#56607a", "#505a72"],
+    cracked: ["#575372", "#514d6c"],
+    moonlit: ["#667090", "#606a8a"],
+    grave: ["#5a5678", "#545070"],
+  };
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const kind = kinds[i + "," + j];
+      g.noStroke();
+      g.fill(colors[kind][(i + j) % 2]);
       const a = iso(i * T, j * T);
       const b = iso((i + 1) * T, j * T);
       const c = iso((i + 1) * T, (j + 1) * T);
       const d = iso(i * T, (j + 1) * T);
       g.quad(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y);
+      // a light edge on the two upper sides and a dark edge on the two lower sides: the tiles look thick
+      g.strokeWeight(1);
+      g.stroke(255, 255, 255, 28);
+      g.line(a.x, a.y, b.x, b.y);
+      g.line(a.x, a.y, d.x, d.y);
+      g.stroke(10, 8, 24, 90);
+      g.line(b.x, b.y, c.x, c.y);
+      g.line(d.x, d.y, c.x, c.y);
+      g.noStroke();
+      const mid = iso((i + 0.5) * T, (j + 0.5) * T);
+      if (kind === "moss") {
+        g.fill(70, 112, 86, 200);
+        for (let m = 0; m < 6; m++) g.rect(round(mid.x + random(-9, 9)), round(mid.y + random(-3, 3)), floor(random(2, 5)), 1);
+        g.fill(96, 150, 104);
+        for (let m = 0; m < 4; m++) g.rect(round(mid.x + random(-8, 8)), round(mid.y + random(-3, 3)) - 1, 1, 2);
+      } else if (kind === "cracked") {
+        g.stroke(24, 20, 40, 220);
+        let cx = mid.x - 6;
+        let cy = mid.y - 1;
+        for (let s = 0; s < 4; s++) {
+          const nx = cx + random(2, 4);
+          const ny = cy + random(-2, 2);
+          g.line(cx, cy, nx, ny);
+          cx = nx;
+          cy = ny;
+        }
+        g.noStroke();
+      } else if (kind === "moonlit") {
+        g.fill(150, 170, 230, 36);
+        g.quad(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y);
+      } else if (kind === "dark") {
+        g.fill(10, 6, 30, 70);
+        g.quad(a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y);
+      } else if (kind === "grave") {
+        // an open grave: a dark slot with a soil mound at one end
+        const q = (u, v) => iso((i + u) * T, (j + v) * T);
+        g.fill(18, 12, 30);
+        const p1 = q(0.25, 0.3);
+        const p2 = q(0.75, 0.3);
+        const p3 = q(0.75, 0.7);
+        const p4 = q(0.25, 0.7);
+        g.quad(p1.x, p1.y, p2.x, p2.y, p3.x, p3.y, p4.x, p4.y);
+        g.fill(70, 52, 44);
+        const m1 = q(0.78, 0.3);
+        const m2 = q(0.95, 0.3);
+        const m3 = q(0.95, 0.7);
+        const m4 = q(0.78, 0.7);
+        g.quad(m1.x, m1.y, m2.x, m2.y, m3.x, m3.y, m4.x, m4.y);
+      }
     }
   }
-  // grass tufts, cracks and little stones
-  for (let k = 0; k < 120; k++) {
-    const wx = random(4, WORLD - 4);
-    const wy = random(4, WORLD - 4);
-    const s = iso(wx, wy);
-    const kind = k % 3;
-    if (kind === 0) {
-      g.fill(58, 100, 70);
+  // grass tufts and little stones in the gaps
+  for (let n = 0; n < 90; n++) {
+    const s = iso(random(EDGE, WORLD - EDGE), random(EDGE, WORLD - EDGE));
+    if (n % 3 === 0) {
+      g.fill(70, 120, 90);
       g.rect(round(s.x), round(s.y), 1, 2);
       g.rect(round(s.x) + 2, round(s.y) - 1, 1, 2);
-    } else if (kind === 1) {
-      g.fill(20, 28, 34);
-      g.rect(round(s.x), round(s.y), 3, 1);
-    } else {
-      g.fill(120, 132, 146);
+    } else if (n % 3 === 1) {
+      g.fill(160, 166, 196);
       g.rect(round(s.x), round(s.y), 2, 1);
     }
   }
-  // the tile lines
-  g.stroke(15, 22, 28, 120);
-  for (let i = 0; i <= N; i++) {
-    const a = iso(i * T, 0);
-    const b = iso(i * T, WORLD);
-    g.line(a.x, a.y, b.x, b.y);
-    const c = iso(0, i * T);
-    const d = iso(WORLD, i * T);
-    g.line(c.x, c.y, d.x, d.y);
+
+  // the two walls at the back, running between the buildings: stone blocks with crenellations
+  const project = (x, y, z) => ({ x: OX + (x - y) * KX, y: OY + (x + y) * KY - (z || 0) });
+  for (let x = 30; x < WORLD - 26; x += 14) {
+    const w = min(14, WORLD - 26 - x);
+    drawBox(g, project, x, 0, w, 9, 0, 12, STONE, true);
+    drawBox(g, project, x + 2, 0, 4, 9, 12, 16, STONE, false);
+    drawBox(g, project, x + 9, 0, 4, 9, 12, 16, STONE, false);
   }
-  g.noStroke();
+  for (let y = 30; y < WORLD - 26; y += 14) {
+    const d = min(14, WORLD - 26 - y);
+    drawBox(g, project, 0, y, 9, d, 0, 12, STONE, true);
+    drawBox(g, project, 0, y + 2, 9, 4, 12, 16, STONE, false);
+    drawBox(g, project, 0, y + 9, 9, 4, 12, 16, STONE, false);
+  }
+
+  // the front: an iron fence on the two edges nearest to us, in its own picture that is drawn
+  // on top of the characters (so they stand behind the bars)
+  const f = frontLayer;
+  f.clear();
+  f.strokeWeight(1);
+  const post = (x, y) => {
+    const p = iso(x, y);
+    f.stroke(22, 18, 40);
+    f.line(p.x, p.y, p.x, p.y - 10);
+    f.stroke(150, 144, 190);
+    f.point(p.x, p.y - 11); // the point of the spike
+    f.stroke(22, 18, 40);
+    f.line(p.x - 1, p.y - 10, p.x + 1, p.y - 10);
+  };
+  for (const edge of ["x", "y"]) {
+    for (let t = EDGE - 4; t <= WORLD - EDGE + 4; t += 10) {
+      const a = edge === "x" ? [t, WORLD - 3] : [WORLD - 3, t];
+      const b = edge === "x" ? [t + 10, WORLD - 3] : [WORLD - 3, t + 10];
+      post(a[0], a[1]);
+      if (t + 10 <= WORLD - EDGE + 4) {
+        const pa = iso(a[0], a[1]);
+        const pb = iso(b[0], b[1]);
+        f.stroke(22, 18, 40);
+        f.line(pa.x, pa.y - 3, pb.x, pb.y - 3);
+        f.line(pa.x, pa.y - 8, pb.x, pb.y - 8);
+      }
+    }
+  }
+  f.noStroke();
 }
 
 // ---------------------------------------------------------------
@@ -1364,7 +1567,33 @@ function addSlashFx(h, i, dir) {
       g.noStroke();
     },
   });
-  if (i === 2) fx.push({ t: 0, max: 40, layer: "main", draw: (g, k) => popText(g, "STORM SLASH", p.x * SCALE, (p.y - 40) * SCALE, k) });
+  if (i === 2) {
+    fx.push({ t: 0, max: 40, layer: "main", draw: (g, k) => popText(g, "STORM SLASH", p.x * SCALE, (p.y - 40) * SCALE, k) });
+    // a crescent of wind flies out in the direction of the stroke
+    const vx = (cos(dir) - sin(dir)) * KX;
+    const vy = (cos(dir) + sin(dir)) * KY;
+    const len = max(sqrt(vx * vx + vy * vy), 0.01);
+    fx.push({
+      t: 0,
+      max: 20,
+      layer: "buf",
+      draw: (g, k) => {
+        const travel = 12 + k * 52;
+        g.push();
+        g.translate(p.x + (vx / len) * travel, p.y - 8 + (vy / len) * travel);
+        g.rotate(atan2(vy, vx));
+        g.noFill();
+        g.strokeWeight(3);
+        g.stroke(110, 200, 230, 200 * (1 - k));
+        g.arc(0, 0, 14, 30, -1.2, 1.2);
+        g.strokeWeight(1);
+        g.stroke(255, 255, 255, 255 * (1 - k));
+        g.arc(0, 0, 14, 30, -1.2, 1.2);
+        g.pop();
+        g.noStroke();
+      },
+    });
+  }
 }
 
 // a zigzag lightning bolt from the top of the screen down to a spot
@@ -1470,6 +1699,15 @@ function dust(wx, wy) {
   for (let i = 0; i < 2; i++) particles.push({ x: p.x + random(-2, 2), y: p.y - 1, vx: random(-0.3, 0.3), vy: -0.2, g: 0, life: 14, max: 14, col: "#8a929c", size: 1 });
 }
 
+// a bigger, lighter cloud: when something heavy lands
+function puff(wx, wy) {
+  const p = iso(wx, wy);
+  for (let i = 0; i < 14; i++) {
+    const a = random(TWO_PI);
+    particles.push({ x: p.x + cos(a) * 3, y: p.y - 1, vx: cos(a) * random(0.4, 1.3), vy: sin(a) * 0.4 - 0.15, g: 0, life: 20, max: 20, col: i % 2 ? "#c8c4e6" : "#9a96bd", size: 2 });
+  }
+}
+
 function smoke(wx, wy) {
   const p = iso(wx, wy);
   for (let i = 0; i < 12; i++) particles.push({ x: p.x + random(-5, 5), y: p.y - random(2, 10), vx: random(-0.4, 0.4), vy: random(-0.5, 0), g: 0, life: 24, max: 24, col: i % 2 ? "#4a3a6a" : "#2a2040", size: 2 });
@@ -1481,7 +1719,8 @@ function smoke(wx, wy) {
 
 function drawSprite(g, name, x, y, o) {
   const set = SPRITES[name];
-  const img = o.white ? (o.step ? set.stepW : set.idleW) : o.step ? set.step : set.idle;
+  const pre = o.back ? "b" : ""; // "b" pictures show the back of the character
+  const img = set[pre + (o.white ? (o.step ? "stepW" : "idleW") : o.step ? "step" : "idle")];
   g.push();
   g.translate(round(x + (o.dx || 0)), round(y + (o.dy || 0)));
   if (o.rotate) {

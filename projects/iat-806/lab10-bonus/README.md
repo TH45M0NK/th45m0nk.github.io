@@ -21,7 +21,7 @@ personalities.js   Personality, Brave, Timid, Sneaky, Showoff (and Loyal for Moc
 sketch.js          STATES, Creature, the hero, the scene
 ```
 
-The page loads `personalities.js` and then `sketch.js`, last, in that order. The helpers `sprites.js`, `audio.js` and `llm.js` load before them.
+The page loads `personalities.js` and then `sketch.js`, last, in that order. The helpers `sprites.js`, `scenery.js`, `audio.js` and `llm.js` load before them.
 
 `Creature` is a small state machine. It never asks which personality it has. It only calls `this.personality.chase(this, target)`, `flee`, `wander`, `onHit`, `calmDown` and reads `color`.
 
@@ -35,6 +35,13 @@ The page loads `personalities.js` and then `sketch.js`, last, in that order. The
 | hiding | hit (Sneaky) | hero far away, or too close | smoke, half see-through behind a grave or tree |
 | dancing | Mochi lands nearby | timer, then chasing | hopping, music notes |
 | dead | thunder, or hit (Timid) | timer | lying flat, X eyes, halo |
+
+## The look
+
+- **Four facings.** Every character has a front picture and a back picture (the back is the same body with the face painted over). Walking up the screen shows the back; left and right are the same picture flipped. Standing still, everyone breathes by a pixel, the friend's punch is an arm that shoots out, and the swordsman leans into his dash with wind streaks.
+- **The island** (`scenery.js` and `buildScene()`): purple stone tiles of several kinds (plain, mossy, cracked, dark, moonlit, open graves), crenellated walls along the two back edges, a gatehouse with an arched gate and banners, a lit tower and a ruined tower, an iron fence along the front that is drawn in front of the characters, mossy cliffs, a moon with a halo, purple clouds and drifting mist. The buildings are painted as their own small pictures, so characters can walk behind and in front of them, but nobody can walk into one.
+- **Props:** graves, crosses, dead trees, pumpkins, barrels, crates, rubble, lanterns and braziers with purple ghost flames.
+- **Effects:** slash arcs plus a crescent of wind that flies out on the third stroke, dust when Mochi lands, a speed-line and lightning special with impact frames.
 
 ## The AI voices
 
