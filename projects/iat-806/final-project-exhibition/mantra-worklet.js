@@ -13,6 +13,11 @@ const MM = [[230, 70, 1], [900, 120, 0.02], [2200, 200, 0.004]];
 const OO = [[330, 60, 1], [700, 80, 0.16], [2300, 150, 0.013]];
 const OH = [[430, 60, 1], [800, 80, 0.32], [2500, 150, 0.025]];
 const AH = [[620, 80, 1], [1050, 100, 0.4], [2500, 150, 0.05]];
+const EH = [[480, 70, 1], [1500, 100, 0.2], [2500, 150, 0.03]];
+const EE = [[280, 60, 1], [2100, 120, 0.08], [2800, 160, 0.02]];
+const MOUTH = { a: AH, e: EH, i: EE, o: OH, u: OO, m: MM };
+const VOWEL_SECONDS = 6; // the choir sings the vowels of the visitor's name, one after the other
+const MELODY_LOUD = 2.2; // and two of its voices take turns with the melody of the name: one tone per breath
 const blend = (a, b, t) => a.map((f, i) => f.map((v, j) => v + (b[i][j] - v) * t));
 const vowel = (t) => (t < 0.5 ? blend(OO, OH, t * 2) : blend(OH, AH, t * 2 - 1));
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -43,6 +48,10 @@ class Mantra extends AudioWorkletProcessor {
     this.t = 0;
     this.left = 0;
     this.walk = 8;
+    this.mouth = MM;
+    this.letter = 0;
+    this.singers = [{ phase: 0.1, tone: 1.5, want: 0, last: 0 }, { phase: 0.75, tone: 1.5, want: 0, last: 0 }];
+    this.lead = 0; // 0 = no visitor, 1 = the melody is in front
     this.breath = BREATH_START.slice();
     this.voices = VOICES.map((v, i) => ({
       ...v, seed: i * 1.7, ph: Math.random(), inc: 0, dinc: 0,
@@ -75,12 +84,32 @@ class Mantra extends AudioWorkletProcessor {
       this.breath[i] = (this.breath[i] + dt / (BREATH[i] * n.breath)) % 1;
       return l;
     });
-    const mouths = [vowel(clamp(0.45 + 0.35 * Math.sin(n.turn) * n.reaction, 0, 1)), blend(MM, OO, clamp(n.motion, 0, 1) * 0.6), vowel(clamp(n.open, 0, 1)), MM];
+    // the name of the visitor
+    let choir = vowel(clamp(n.open, 0, 1));
+    if (w.vowels) choir = blend(MOUTH[w.vowels[Math.floor(t / VOWEL_SECONDS) % w.vowels.length]] || AH, choir, 0.25);
+    this.mouth = blend(this.mouth, choir, 1 - Math.exp(-dt / 1.2));
+    if (w.melody !== this.song) {
+      if (String(w.melody) !== String(this.song)) this.letter = 0; // another visitor: start with their first letter
+      this.song = w.melody;
+    }
+    this.lead += ((w.melody ? 1 : 0) - this.lead) * (1 - Math.exp(-dt / 3));
+    for (const s of this.singers) {
+      const b = (this.breath[2] + s.phase) % 1;
+      if (b < s.last) {
+        s.want = this.letter++; // silent in this moment, so the new tone starts with the new breath
+        if (w.melody) this.port.postMessage(this.singers.map((x) => x.want % w.melody.length)); // the HUD lights up the letters
+      }
+      s.last = b;
+      const tone = w.melody ? w.melody[s.want % w.melody.length] : n.chord[1];
+      s.tone *= Math.pow(tone / s.tone, 1 - Math.exp(-dt / (b < 0.05 ? 0.15 : 1.5)));
+    }
+    const mouths = [vowel(clamp(0.45 + 0.35 * Math.sin(n.turn) * n.reaction, 0, 1)), blend(MM, OO, clamp(n.motion, 0, 1) * 0.6), this.mouth, MM];
 
     for (const v of this.voices) {
       const L = v.layer;
       const drift = 1 + 0.0012 * Math.sin(t * 0.37 + v.seed) + 0.0008 * Math.sin(t * 4.6 + v.seed) * (0.5 + 0.5 * Math.sin(t * 0.21 + v.seed));
-      const f0 = n.root * n.chord[v.note] * v.mul * v.detune * drift;
+      const singer = v.note === 1 ? this.singers[v.phase === 0.1 ? 0 : 1] : null;
+      const f0 = n.root * (singer ? singer.tone : n.chord[v.note]) * v.mul * v.detune * drift;
       v.dinc = (f0 / 2 / sampleRate - v.inc) / STEP; // counted in halves, so the octave below fits in
       if (!v.inc) { v.inc = f0 / 2 / sampleRate; v.dinc = 0; }
       const top = Math.min(199, Math.floor((Math.min(4000, n.high * 3) / f0) * 2));
@@ -104,7 +133,7 @@ class Mantra extends AudioWorkletProcessor {
       const b = (this.breath[L] + (v.phase || 0)) % 1;
       const swell = BREATH_LOW[L] + (1 - BREATH_LOW[L]) * Math.pow(0.5 - 0.5 * Math.cos(TAU * b), 0.8);
       const count = L === 0 ? 2 : L === 1 ? 3 : L === 2 ? 9 : 1;
-      const g = (air[L] * swell * 0.13) / Math.sqrt(count);
+      const g = (air[L] * swell * 0.13 * (singer ? 1 + (MELODY_LOUD - 1) * this.lead : 1)) / Math.sqrt(count);
       const pan = clamp(v.pan + 0.25 * Math.sin(n.turn + v.seed) * Math.min(1, n.reaction) * (L ? 1 : 0.3), -1, 1);
       const wet = clamp(SEND[L] * 2 * n.hall, 0, 1);
       const l = Math.cos(((pan + 1) * Math.PI) / 4) * g;

@@ -40,7 +40,7 @@
   const camBtn = document.getElementById("camera-toggle");
   const fullBtn = document.getElementById("fullscreen");
   const fpsEl = document.getElementById("fps");
-  const world = { open: false, camera: false, sound: true }; // the geometry world (see the buttons, part 6)
+  const world = { open: false, sound: true }; // the geometry world (see the buttons, part 6)
 
   // ---------------------------------------------------------------
   // 2. colors, read from the website
@@ -270,7 +270,7 @@
       if (model.state !== "loading") return; // gave up while waiting
       model.seg = seg;
       model.state = "ready";
-      if (camera.video) seg.detectStart(camera.video, gotResults);
+      if (camera.video && !world.open) seg.detectStart(camera.video, gotResults);
     } catch (error) {
       model.state = "failed";
     } finally {
@@ -322,7 +322,7 @@
   }
 
   function refreshStatus() {
-    camBtn.textContent = camera.stream ? "[ camera: on ]" : "[ camera: off ]";
+    camBtn.lastElementChild.textContent = camera.stream ? "camera: on" : "camera: off";
     if (world.open || performance.now() < messageUntil) return; // other words are on the screen
     const [words, live] = describeCamera();
     setStatus(words, live);
@@ -354,8 +354,8 @@
       camera.video = video;
       if (!keepRoom || !detector.bg) detector.reset();
       camera.state = detector.calibrating ? "calibrating" : "live";
-      if (world.open) return stopCamera(false); // the geometry opened while the camera was still starting
-      if (model.state === "ready") model.seg.detectStart(video, gotResults);
+      if (world.open) camera.state = "live"; // inside the geometry only the hands are followed (hands.js)
+      else if (model.state === "ready") model.seg.detectStart(video, gotResults);
       else loadModel();
     } catch (error) {
       stopCamera(false);
@@ -365,7 +365,7 @@
     refreshStatus();
   }
 
-  function stopCamera(userChoice) {
+  function restModel() {
     if (model.state === "ready" && model.seg && camera.stream) {
       try {
         model.seg.detectStop();
@@ -374,6 +374,10 @@
       }
     }
     model.result = null;
+  }
+
+  function stopCamera(userChoice) {
+    if (!world.open) restModel();
     if (camera.stream) camera.stream.getTracks().forEach((t) => t.stop());
     if (camera.video) camera.video.remove();
     camera.stream = null;
@@ -653,69 +657,143 @@
   // ---------------------------------------------------------------
   // 6. the buttons
   // ---------------------------------------------------------------
-  // See Your Geometry: show the running TouchDesigner picture (geometry-live.js). it works on the computer
-  // where TouchDesigner runs. everywhere else the window says so and stays as it is.
+  // See Your Geometry: the visit works everywhere. the picture in the round window comes from TouchDesigner
+  // (geometry-live.js). where it does not run, a note stands there instead.
   const geoView = document.getElementById("geometry");
-  const backBtn = document.getElementById("back");
+  const resetBtn = document.getElementById("reset");
   const soundBtn = document.getElementById("sound");
+  const engineNote = document.getElementById("engine-note");
+
+  // the picture, or a note in its place
+  function showPicture(on, words) {
+    world.picture = on;
+    geoView.hidden = !on;
+    engineNote.hidden = !words;
+    engineNote.textContent = words;
+  }
 
   function showWorld(open) {
     world.open = open;
     stage.classList.toggle("is-geometry", open);
-    geoView.hidden = !open;
-    backBtn.hidden = !open;
+    showPicture(false, "");
+    resetBtn.hidden = !open;
     soundBtn.hidden = !open;
-    camBtn.hidden = open;
   }
 
-  function leaveWorld(words) {
+  function leaveWorld() {
     if (!world.open) return;
     showWorld(false);
     last = performance.now();
     requestAnimationFrame(frame); // the pixels wake up again
-    if (world.camera && !document.hidden) startCamera(true);
-    else if (world.camera) wasOn = true;
+    window.Hands.stop();
+    window.Person.forget();
+    window.Hud.clear();
+    if (camera.stream && camera.video) {
+      if (detector.calibrating) camera.state = "calibrating";
+      if (model.state === "ready") model.seg.detectStart(camera.video, gotResults);
+    }
     messageUntil = 0;
     refreshStatus();
-    if (words) say(words, false, 4000);
   }
 
   // the frame counter now counts the pictures that arrive from TouchDesigner
   function countGeometry(now) {
     if (world.open) countFps(now);
   }
+  function hudFrame(now) {
+    if (!world.open) return;
+    if (!world.picture) countFps(now);
+    window.Hud.frame(now, window.GeometryLive.meter());
+    requestAnimationFrame(hudFrame);
+  }
 
-  startBtn.addEventListener("click", async () => {
-    startBtn.classList.add("is-pressed");
-    startBtn.disabled = true;
-    window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
-    say("LOADING YOUR GEOMETRY...", true, 21000);
+  // the button opens the intro, and the intro opens the geometry
+  const intro = document.getElementById("intro");
+  const rings = { right: document.getElementById("hand-right"), left: document.getElementById("hand-left") };
+
+  function showIntro(open) {
+    intro.hidden = !open;
+    startBtn.hidden = open;
+    resetBtn.hidden = !open;
+    stage.classList.toggle("is-intro", open);
+    if (open) document.getElementById("p-name").focus();
+  }
+
+  startBtn.addEventListener("click", () => {
+    showIntro(true);
+    if (camera.stream) window.Hands.prepare(); // loads while the visitor is typing
+  });
+  document.getElementById("p-skip").addEventListener("click", () => enter(null));
+  intro.addEventListener("submit", (e) => {
+    e.preventDefault();
+    let person;
     try {
-      geoView.hidden = false;
-      await window.GeometryLive.connect(geoView, () => leaveWorld("THE GEOMETRY WORLD HAS STOPPED"), countGeometry);
-      // the camera and the pixels rest while the geometry is live, so TouchDesigner keeps the whole computer
-      world.camera = !!camera.stream || camera.state === "starting";
-      showWorld(true);
-      if (camera.stream) stopCamera(false);
-      setStatus("YOUR GEOMETRY: LIVE", true);
+      person = window.Person.readPerson();
     } catch (error) {
-      geoView.hidden = true;
-      say("THE GEOMETRY WORLD ONLY OPENS AT THE EXHIBITION", false, 5000);
-    } finally {
-      startBtn.classList.remove("is-pressed");
-      startBtn.disabled = false;
+      return window.Person.note(error.message, true);
     }
+    enter(person);
   });
 
-  backBtn.addEventListener("click", () => {
-    leaveWorld();
+  // the rings follow the hands over the whole window
+  function showHands(at) {
+    for (const side of ["right", "left"]) {
+      const p = at[side];
+      rings[side].hidden = !p;
+      if (p) rings[side].style.transform = `translate(${p[0] * stage.clientWidth}px, ${p[1] * stage.clientHeight}px)`;
+    }
+  }
+
+  function enter(person) {
+    showIntro(false);
+    window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
+    // the body model and the pixels rest during the visit. the camera only follows the hands now
+    restModel();
+    window.Hud.open(!!camera.stream);
+    showWorld(true);
+    setStatus("YOUR MANTRA: LIVE", true);
+    const yours = window.GeometryLive.open(geoView, person, {
+      picture() {
+        showPicture(true, "");
+        setStatus("YOUR GEOMETRY: LIVE", true);
+      },
+      drawn: countGeometry,
+      none(why) {
+        showPicture(false, why === "moved" ? "Open In Another Window" : "Need TD Engine Running");
+        setStatus("YOUR MANTRA: LIVE", true);
+      },
+      yours: (m) => person && window.Hud.visitor(person, m),
+    });
+    if (person) {
+      window.Hud.visitor(person, yours);
+      window.Person.read(person, yours);
+    }
+    window.Hands.start(() => camera.video, window.GeometryLive.send, showHands);
+    requestAnimationFrame(hudFrame);
+  }
+  window.Hands.listen(stage);
+
+  window.GeometryLive.follow(window.Hud.live, window.Hud.sing);
+
+  // reset: from everywhere back to the main menu, ready for the next visitor.
+  // closing the connection also tells TouchDesigner to go back to its own settings
+  function reset() {
+    if (world.open) leaveWorld();
+    else {
+      window.Person.forget();
+      window.Hud.clear();
+    }
     window.GeometryLive.close();
-  });
+    showIntro(false);
+    startBtn.focus({ preventScroll: true });
+    startBtn.blur();
+  }
+  resetBtn.addEventListener("click", reset);
 
   soundBtn.addEventListener("click", () => {
     world.sound = !world.sound;
     window.GeometryLive.setSound(world.sound);
-    soundBtn.textContent = world.sound ? "[ sound: on ]" : "[ sound: off ]";
+    soundBtn.lastElementChild.textContent = world.sound ? "sound: on" : "sound: off";
   });
 
   camBtn.addEventListener("click", () => {
@@ -728,9 +806,18 @@
     else if (stage.requestFullscreen) stage.requestFullscreen();
   });
 
-  // press R to learn the empty room again (for example when the light changed)
+  // the keys: R reset, S sound, C camera, F full screen, L learn the empty room again (when the light changed).
+  // while somebody is typing, only Escape works: it is the reset of the form
   window.addEventListener("keydown", (e) => {
-    if (e.key === "r" || e.key === "R") {
+    if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.key === "Escape" && !intro.hidden) return reset();
+    if (e.target.closest && e.target.closest("input, select")) return;
+    // the place of the key counts, so it also works with a Persian keyboard
+    if (e.code === "KeyR") reset();
+    else if (e.code === "KeyS" && world.open) soundBtn.click();
+    else if (e.code === "KeyC") camBtn.click();
+    else if (e.code === "KeyF") fullBtn.click();
+    else if (e.code === "KeyL" && !world.open) {
       detector.reset();
       if (camera.stream) camera.state = "calibrating";
       refreshStatus();

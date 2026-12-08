@@ -7,36 +7,27 @@
 //      pixel. there is no video compression, so the lines and particles look the same as in TouchDesigner.
 //   2. TouchDesigner also sends its live numbers 20 times per second: rotation, movement, feedback, chord...
 //   3. the mantra (mantra-worklet.js) follows those numbers slowly. nothing is recorded, every moment is new.
-// on any other computer TouchDesigner is not there, and connect() simply says so.
+// on the website, or when TouchDesigner is closed, engine.js makes the numbers instead. then everything works except
+// the picture. the local portal keeps looking for TouchDesigner and shows the picture as soon as it runs.
 
 window.GeometryLive = (() => {
   const TD = "ws://127.0.0.1:9981";
-  const WAIT_MS = 20000; // the browser may first ask for permission to reach this computer
-
-  // on the public website only the exhibition computer looks for TouchDesigner, so visitors never get a
-  // permission question. open the page once with #exhibition at the end of the address to mark a computer
-  // (#visitor takes the mark away). the local page (127.0.0.1) always works.
-  function isExhibitionComputer() {
-    if (location.hostname === "127.0.0.1" || location.hostname === "localhost") return true;
-    try {
-      if (location.hash === "#exhibition") localStorage.setItem("exhibition", "on");
-      if (location.hash === "#visitor") localStorage.removeItem("exhibition");
-      return localStorage.getItem("exhibition") === "on";
-    } catch (error) {
-      return location.hash === "#exhibition";
-    }
-  }
-  isExhibitionComputer();
+  const WAIT_MS = 6000; // no picture after this long = not there
+  const AGAIN_MS = 3000; // then look again
+  // only the local portal looks for TouchDesigner. the website never tries to reach a visitor's computer
+  const isPortal = location.hostname === "127.0.0.1" || location.hostname === "localhost";
 
   const here = document.currentScript.src;
   let socket = null;
   let pixels = null; // the second connection, only for the picture
-  let onEnd = null;
+  let visit = null; // the visitor who is here now
+  let onLive = () => {};
+  let onSing = () => {};
 
   // ---------------------------------------------------------------
   // the sound
   // ---------------------------------------------------------------
-  const sound = { ctx: null, node: null, master: null, on: true, tdOn: true, volume: 0.7, meter: null };
+  const sound = { ctx: null, node: null, master: null, on: true, tdOn: true, volume: 0.7, meter: null, voice: null };
 
   // the hall: an echo that fades out over a few seconds, with the high tones taken away
   function hall(ctx) {
@@ -70,8 +61,9 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=4", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=7", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
+      sound.node.port.onmessage = (e) => onSing(e.data);
       sound.master = ctx.createGain();
       sound.master.gain.value = 0;
       const limit = ctx.createDynamicsCompressor(); // a safety net, so it can never distort
@@ -81,7 +73,7 @@ window.GeometryLive = (() => {
       sound.node.connect(sound.master, 0);
       sound.node.connect(echo, 1).connect(sound.master);
       sound.meter = ctx.createAnalyser();
-      sound.meter.fftSize = 32768;
+      sound.meter.fftSize = 8192; // the HUD draws it
       sound.master.connect(limit).connect(sound.meter).connect(ctx.destination);
     }
     await sound.ctx.resume();
@@ -89,7 +81,7 @@ window.GeometryLive = (() => {
 
   function fade(seconds) {
     if (!sound.master) return;
-    const live = pixels && sound.on && sound.tdOn;
+    const live = visit && sound.on && sound.tdOn;
     sound.master.gain.setTargetAtTime(live ? sound.volume : 0, sound.ctx.currentTime, seconds / 3);
   }
 
@@ -100,12 +92,22 @@ window.GeometryLive = (() => {
     if (!sound.node) return;
     const p = m.audio;
     const r = p.Reaction;
+    const voice = sound.voice; // the vowels and the melody from the name of the visitor (person.js)
+    let chord = m.chord;
+    if (voice) {
+      // the highest tone moves to the nearest tone of the visitor's own scale
+      const tones = voice.scale.flatMap((t) => [t * 2, t]);
+      const far = (t) => Math.abs(Math.log(t / m.chord[2]));
+      chord = [1, m.chord[1], tones.reduce((a, b) => (far(b) < far(a) ? b : a))];
+    }
     // the rotation goes from 359 back to 0. count it on, so the sound never jumps
     if (lastAngle !== null) angle += ((m.angle - lastAngle + 540) % 360) - 180;
     lastAngle = m.angle;
     sound.node.port.postMessage({
       root: p.Root * clamp(Math.pow(2 / Math.max(0.1, m.scale), 0.3 * r), 0.75, 1.3), // bigger geometry = deeper
-      chord: m.chord,
+      chord,
+      vowels: voice ? voice.vowels : null,
+      melody: voice ? voice.melody : null,
       turn: (angle * Math.PI) / 180,
       motion: clamp((m.energy / 0.12) * r, 0, 1.5), // how much the geometry moves
       open: clamp(0.35 + ((m.memory - 0.08) / 0.12) * r, 0, 1), // more traces in the feedback = a more open mouth
@@ -221,89 +223,139 @@ window.GeometryLive = (() => {
     };
   }
 
-  function close(reason) {
-    const tell = onEnd;
-    onEnd = null;
+  function hangUp() {
     const s = socket;
     const p = pixels;
     socket = pixels = null;
-    fade(1.5);
-    if (s) s.close();
+    if (s) {
+      if (s.readyState === 1) s.send(JSON.stringify({ type: "bye" })); // TouchDesigner goes back to its own settings
+      s.close();
+    }
     if (p) p.close();
     lastAngle = null;
-    if (tell) tell(reason);
   }
 
-  // gives back a promise: ready when the first picture is drawn on the canvas.
-  // drawn(now) is called for every new picture, ended(reason) when TouchDesigner stops
-  function connect(canvas, ended, drawn) {
+  function close() {
+    if (visit) clearTimeout(visit.again);
+    visit = null;
+    hangUp();
+    window.Engine.stop();
+    fade(1.5);
+  }
+
+  const tellAll = (m) => {
+    hear(m);
+    onLive(m);
+  };
+
+  // starts the visit at once, with or without TouchDesigner. gives back what the numbers of the visitor become.
+  //   person        from person.js, or null
+  //   on.picture()  the first picture of TouchDesigner is there
+  //   on.drawn(now) every new picture
+  //   on.none(why)  there is no picture (any more): "engine" = TouchDesigner does not run, "moved" = it is open in another window
+  //   on.yours(m)   TouchDesigner has made a geometry of the person
+  function open(canvas, person, on) {
     close();
-    if (!isExhibitionComputer()) return Promise.reject(new Error("not the exhibition computer"));
-    startSound().catch(() => {}); // the picture still works without sound
-    return new Promise((resolve, reject) => {
-      if (!painter || painter.canvas !== canvas) painter = makePainter(canvas);
-      let done = false;
-      const ws = new WebSocket(TD);
-      socket = ws;
-      const fail = (why) => {
-        if (socket !== ws) return;
-        clearTimeout(timer);
-        if (!done) {
-          done = true;
-          close();
-          reject(new Error(why));
-        } else close(why);
-      };
-      const timer = setTimeout(() => fail("timeout"), WAIT_MS);
-      ws.onopen = () => ws.send(JSON.stringify({ type: "hello", want: "pixels" }));
-      ws.onerror = () => fail("not running");
-      ws.onclose = () => fail("stopped");
-      ws.onmessage = (e) => {
-        const m = JSON.parse(e.data);
-        if (m.type === "live") hear(m);
-        else if (m.type === "moved") fail("opened somewhere else");
-        else if (m.type === "pixels" && socket === ws) receive(m);
-      };
-
-      function receive(m) {
-        const px = new WebSocket(`ws://127.0.0.1:${m.port}/${m.key}`);
-        px.binaryType = "arraybuffer";
-        pixels = px;
-        let newest = null;
-        const paint = (now) => {
-          const data = newest;
-          newest = null;
-          if (pixels !== px || !data) return;
-          if (painter.lost()) {
-            painter = null;
-            return fail("graphics card lost");
-          }
-          painter.draw(data);
-          if (!done) {
-            done = true;
-            clearTimeout(timer);
-            onEnd = ended;
-            fade(6);
-            resolve();
-          }
-          if (drawn) drawn(now);
-        };
-        px.onmessage = (e) => {
-          px.send("k"); // "got it": TouchDesigner never sends more than the page can take
-          if (!newest) requestAnimationFrame(paint);
-          newest = e.data;
-        };
-        px.onerror = px.onclose = () => fail("picture stopped");
-      }
-    });
+    const me = { canvas, person, on, again: 0, recipe: window.Engine.recipe(person && person.message) };
+    visit = me;
+    sound.voice = person ? person.voice : null;
+    window.Engine.start(me.recipe, tellAll);
+    startSound()
+      .then(() => fade(6))
+      .catch(() => {}); // everything else works without sound
+    if (isPortal) look(me);
+    else on.none("engine");
+    return me.recipe.about;
   }
+
+  function look(me) {
+    if (visit !== me) return;
+    const ws = new WebSocket(TD);
+    let shown = false;
+    let fromTD = false;
+    socket = ws;
+    const fail = (why) => {
+      if (socket !== ws) return;
+      clearTimeout(timer);
+      hangUp();
+      if (fromTD) window.Engine.start(me.recipe, tellAll); // the small engine takes over again
+      me.on.none(why === "moved" ? "moved" : "engine");
+      if (why !== "moved") me.again = setTimeout(() => look(me), AGAIN_MS);
+    };
+    const timer = setTimeout(() => fail("timeout"), WAIT_MS);
+    ws.onopen = () => ws.send(JSON.stringify({ type: "hello", want: "pixels" }));
+    ws.onerror = ws.onclose = () => fail("not running");
+    ws.onmessage = (e) => {
+      if (socket !== ws) return;
+      const m = JSON.parse(e.data);
+      if (m.type === "live") {
+        if (!fromTD) {
+          fromTD = true;
+          window.Engine.stop();
+          lastAngle = null;
+        }
+        tellAll(m);
+      } else if (m.type === "moved") fail("moved");
+      else if (m.type === "yours") me.on.yours(m);
+      else if (m.type === "pixels") {
+        receive(m);
+        if (me.person) ws.send(JSON.stringify(me.person.message)); // only numbers
+      }
+    };
+
+    function receive(m) {
+      const px = new WebSocket(`ws://127.0.0.1:${m.port}/${m.key}`);
+      px.binaryType = "arraybuffer";
+      pixels = px;
+      let newest = null;
+      const paint = (now) => {
+        const data = newest;
+        newest = null;
+        if (pixels !== px || !data) return;
+        try {
+          if (!painter || painter.canvas !== me.canvas) painter = makePainter(me.canvas);
+          if (painter.lost()) throw new Error("graphics card lost");
+          painter.draw(data);
+        } catch (error) {
+          painter = null;
+          return fail(error.message);
+        }
+        if (!shown) {
+          shown = true;
+          clearTimeout(timer);
+          me.on.picture();
+        }
+        me.on.drawn(now);
+      };
+      px.onmessage = (e) => {
+        px.send("k"); // "got it": TouchDesigner never sends more than the page can take
+        if (!newest) requestAnimationFrame(paint);
+        newest = e.data;
+      };
+      px.onerror = px.onclose = () => fail("picture stopped");
+    }
+  }
+
+  function send(message) {
+    window.Engine.hands(message); // only listens while TouchDesigner is not there
+    if (socket && socket.readyState === 1) socket.send(JSON.stringify(message));
+  }
+
+  // the portal also opens when TouchDesigner is closed (portal.js)
+  if (isPortal && navigator.serviceWorker) navigator.serviceWorker.register(new URL("portal.js", here), { scope: "/" }).catch(() => {});
 
   return {
-    connect,
+    open,
     close,
+    send,
     setSound(on) {
       sound.on = on;
       fade(1.5);
+    },
+    meter: () => (sound.on && sound.tdOn ? sound.meter : null),
+    follow(live, sing) {
+      onLive = live;
+      onSing = sing;
     },
     debug: () => ({ sound, pixels }),
   };
