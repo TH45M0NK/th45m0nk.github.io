@@ -258,11 +258,11 @@ function newGame() {
   props = [];
   // the buildings first: they are drawn as props so characters can stand in front of or behind them
   const gate = gateImage(30, 36);
-  props.push({ x: 30, y: 30, kind: "gate", img: gate.img, ox: gate.ox, oy: gate.oy, hide: false, shadow: false });
+  props.push({ x: 30, y: 30, kind: "gate", img: gate.img, ox: gate.ox, oy: gate.oy, hide: false, shadow: false, box: { x0: 0, y0: 0, x1: 30, y1: 30 } });
   const towerR = towerImage(26, 30, false);
-  props.push({ x: WORLD, y: 26, kind: "tower", img: towerR.img, ox: towerR.ox, oy: towerR.oy, hide: false, shadow: false });
+  props.push({ x: WORLD, y: 26, kind: "tower", img: towerR.img, ox: towerR.ox, oy: towerR.oy, hide: false, shadow: false, box: { x0: WORLD - 26, y0: 0, x1: WORLD, y1: 26 } });
   const towerL = towerImage(26, 26, true); // this one is a ruin
-  props.push({ x: 26, y: WORLD, kind: "tower", img: towerL.img, ox: towerL.ox, oy: towerL.oy, hide: false, shadow: false });
+  props.push({ x: 26, y: WORLD, kind: "tower", img: towerL.img, ox: towerL.ox, oy: towerL.oy, hide: false, shadow: false, box: { x0: 0, y0: WORLD - 26, x1: 26, y1: WORLD } });
 
   // then the things that stand around the graveyard
   const kinds = ["grave", "grave", "grave", "grave", "grave", "grave", "cross", "cross", "cross", "cross", "lantern", "lantern", "brazier", "brazier", "brazier", "brazier", "pumpkin", "pumpkin", "tree", "tree", "tree", "tree", "barrel", "barrel", "crate", "crate", "rubble", "rubble", "rubble"];
@@ -1133,12 +1133,28 @@ function render() {
   }
 
   // everything that stands on the ground is drawn from the back to the front
+  // Buildings are big boxes, so a single depth number is wrong for them: a rival standing
+  // beside a wall has a smaller x+y than the building's corner but is still in front of it.
+  // Rule: an item is in front of a box if item.x >= box.x1 or item.y >= box.y1. So we sort
+  // everything small by x+y, then slot each building in right after the last item behind it.
   const things = [];
-  for (const p of props) things.push({ depth: p.x + p.y, draw: () => drawProp(g, p) });
-  for (const c of creatures) things.push({ depth: c.x + c.y, draw: () => c.show(g) });
-  if (friend) things.push({ depth: friend.x + friend.y + 0.5, draw: () => friend.show(g) });
-  things.push({ depth: hero.x + hero.y + 0.5, draw: () => hero.show(g) });
+  const boxes = [];
+  for (const p of props) {
+    if (p.box) boxes.push(p);
+    else things.push({ x: p.x, y: p.y, depth: p.x + p.y, draw: () => drawProp(g, p) });
+  }
+  for (const c of creatures) things.push({ x: c.x, y: c.y, depth: c.x + c.y, draw: () => c.show(g) });
+  if (friend) things.push({ x: friend.x, y: friend.y, depth: friend.x + friend.y + 0.5, draw: () => friend.show(g) });
+  things.push({ x: hero.x, y: hero.y, depth: hero.x + hero.y + 0.5, draw: () => hero.show(g) });
   things.sort((a, b) => a.depth - b.depth);
+  for (const b of boxes) {
+    let last = -1;
+    for (let i = 0; i < things.length; i++) {
+      const t = things[i];
+      if (!t.isBox && t.x < b.box.x1 && t.y < b.box.y1) last = i;
+    }
+    things.splice(last + 1, 0, { isBox: true, draw: () => drawProp(g, b) });
+  }
   for (const t of things) t.draw();
   g.image(frontLayer, 0, 0); // the iron fence, in front of everybody
 
