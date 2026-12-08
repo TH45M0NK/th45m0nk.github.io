@@ -272,7 +272,7 @@ window.Hud = (() => {
 
   function clear() {
     live = null;
-    $("panel-you").hidden = $("panel-form").hidden = $("reading").hidden = true;
+    $("panel-you").hidden = $("panel-form").hidden = $("reading").hidden = $("again").hidden = true;
     for (const id of ["card-name", "card-note", "reading", "letters", "rows-you", "rows-form", "rows-voice"]) $(id).textContent = "";
     sky();
   }

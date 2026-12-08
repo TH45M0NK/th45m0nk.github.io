@@ -8,6 +8,7 @@
 
 window.Person = (() => {
   const API_URL = "https://openrouter.ai/api/v1/chat/completions";
+  const MODELS_URL = "https://openrouter.ai/api/v1/models";
   const PLACES_URL = "https://geocoding-api.open-meteo.com/v1/search";
   const $ = (id) => document.getElementById(id);
 
@@ -143,13 +144,62 @@ window.Person = (() => {
   // the reading (the panels are in hud.js)
   // ---------------------------------------------------------------
   let asking = null;
+
+  // the free models change all the time, and each one is sometimes busy or sends back nothing.
+  // so we ask which ones exist right now, and try them one after the other
+  const LIKED = ["gemma-4-31b", "nemotron-3-ultra", "gemma-4-26b", "nemotron-3.5-lightning", "gemma", "nemotron"];
+  const TRIES = 5;
+  const PATIENCE_MS = 30000; // for one model
+  async function freeModels(signal) {
+    const router = { id: "openrouter/free", reasoning: { effort: "low", exclude: true } };
+    try {
+      const data = await (await fetch(MODELS_URL, { signal: AbortSignal.any([signal, AbortSignal.timeout(6000)]) })).json();
+      const rank = (m) => LIKED.findIndex((word) => m.id.includes(word));
+      const good = data.data.filter((m) => m.id.endsWith(":free") && rank(m) >= 0).sort((a, b) => rank(a) - rank(b));
+      // a model that thinks for a long time can use up all its words before the answer. so thinking is off where that is possible
+      const list = good.slice(0, TRIES - 1).map((m) => ({
+        id: m.id,
+        reasoning: !m.reasoning ? undefined : m.reasoning.mandatory ? { effort: "low", exclude: true } : { enabled: false },
+      }));
+      return [...list, router];
+    } catch (error) {
+      return [router, router, router];
+    }
+  }
+
+  // asks one model. an error with .final = another model would not help either
+  async function ask(model, prompt, key, signal) {
+    const response = await fetch(API_URL, {
+      method: "POST",
+      signal: AbortSignal.any([signal, AbortSignal.timeout(PATIENCE_MS)]),
+      headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ model: model.id, messages: [{ role: "user", content: prompt }], max_tokens: 4000, temperature: 0.6, reasoning: model.reasoning }),
+    });
+    const data = await response.json().catch(() => ({}));
+    const problem = data.error || data.choices?.[0]?.error; // sometimes an error comes with the status "ok"
+    if (!response.ok || problem) {
+      const code = response.ok ? Number(problem.code) : response.status;
+      const words = problem?.message || "error " + code;
+      const error = new Error(words);
+      if (code === 401) error.message = "OpenRouter does not accept this key. Check that it is complete.";
+      else if (code === 402) error.message = "this OpenRouter account has no credit left.";
+      else if (/per-day/.test(words)) error.message = "the free readings of this key are used up for today.";
+      error.final = error.message !== words;
+      throw error;
+    }
+    const words = (data.choices?.[0]?.message?.content || "").replace(/<think>[\s\S]*?(<\/think>|$)/g, "").trim();
+    if (words.length < 40) throw new Error("the models sent back empty answers.");
+    return words;
+  }
+
   async function read(p, yours) {
-    const key = $("p-key").value.trim();
+    const key = $("p-key").value.trim().replace(/^Bearer\s+/i, "").replace(/^["']|["']$/g, "");
     const box = $("reading");
     if (!key) return;
     asking = new AbortController();
     const mine = asking;
     box.hidden = false;
+    $("again").hidden = true;
     box.textContent = "writing your reading...";
     const facts = [
       "Moon: " + p.moon.signName + ", nakshatra " + p.moon.nakshatra + " pada " + p.moon.pada,
@@ -164,21 +214,23 @@ Write 4 short sentences, about 70 words, plain text, speaking to "you": what the
 
 FACTS:
 ${facts}`;
-    try {
-      const response = await fetch(API_URL, {
-        method: "POST",
-        signal: mine.signal,
-        headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-        body: JSON.stringify({ model: "openrouter/free", messages: [{ role: "user", content: prompt }], max_tokens: 1500, temperature: 0.6, reasoning: { effort: "low", exclude: true } }),
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error?.message || response.statusText);
-      const words = data.choices?.[0]?.message?.content;
-      if (!words) throw new Error("the model sent back an empty answer");
-      if (asking === mine) box.textContent = words.trim();
-    } catch (error) {
-      if (asking === mine) box.textContent = "The reading did not work: " + error.message;
+    let problem = null;
+    for (const model of await freeModels(mine.signal)) {
+      if (asking !== mine) return; // this visitor has left
+      try {
+        const words = await ask(model, prompt, key, mine.signal);
+        if (asking === mine) box.textContent = words;
+        return;
+      } catch (error) {
+        console.warn("reading:", model.id, error.message);
+        problem = error.name === "TimeoutError" ? new Error("the models are too slow right now.") : error.name === "TypeError" ? new Error("OpenRouter cannot be reached. Check the internet connection.") : error;
+        if (error.final) break;
+      }
     }
+    if (asking !== mine) return;
+    box.textContent = "The reading did not work: " + problem.message;
+    $("again").hidden = false;
+    $("again").onclick = () => read(p, yours);
   }
 
   // the next visitor starts with an empty form. the key stays until the page is closed or reloaded

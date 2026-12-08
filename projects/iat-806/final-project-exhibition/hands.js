@@ -121,7 +121,7 @@ window.Hands = (() => {
   // load the hand finder early, while the visitor fills in the form
   function prepare() {
     if (worker) return;
-    worker = new Worker(new URL("hands-worker.js?v=7", here));
+    worker = new Worker(new URL("hands-worker.js?v=8", here));
     worker.onmessage = (e) => {
       if (e.data.type === "ready") ready = true;
       else if (e.data.type === "hands") {
