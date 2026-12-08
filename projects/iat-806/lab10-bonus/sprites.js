@@ -238,9 +238,14 @@ const PROPS = {};
 function buildPictures() {
   for (const name in ART) {
     const a = ART[name];
+    // the same pictures painted all white: shown for a moment when a creature is hit
+    const white = {};
+    for (const letter in PAL[name]) white[letter] = "#ffffff";
     SPRITES[name] = {
       idle: pictureFrom(a.body.concat(a.A), PAL[name]),
       step: pictureFrom(a.body.concat(a.B), PAL[name]),
+      idleW: pictureFrom(a.body.concat(a.A), white),
+      stepW: pictureFrom(a.body.concat(a.B), white),
     };
   }
   for (const name in PROP_ART) PROPS[name] = pictureFrom(PROP_ART[name], PAL.props);

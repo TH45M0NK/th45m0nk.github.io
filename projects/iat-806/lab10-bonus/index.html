@@ -1,0 +1,188 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="icon" href="../../../favicon.svg" type="image/svg+xml" />
+    <link rel="icon" href="../../../favicon.ico" sizes="32x32" />
+    <link rel="apple-touch-icon" href="../../../apple-touch-icon.png" />
+    <title>Lab 10 — The Lantern Swordsman [bonus] — Soheil Kheirabadi</title>
+    <meta name="description" content="Lab 10 — The Lantern Swordsman [bonus] — an isometric 8-bit p5.js game with generated sound and live AI dialogue, by Soheil Kheirabadi (TH45M0NK) for IAT 806 at SIAT, Simon Fraser University." />
+    <meta name="author" content="Soheil Kheirabadi" />
+    <link rel="canonical" href="https://th45m0nk.github.io/projects/iat-806/lab10-bonus/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Soheil Kheirabadi — TH45M0NK" />
+    <meta property="og:title" content="Lab 10 — The Lantern Swordsman [bonus] — Soheil Kheirabadi" />
+    <meta property="og:description" content="Lab 10 — The Lantern Swordsman [bonus] — an isometric 8-bit p5.js game with generated sound and live AI dialogue, by Soheil Kheirabadi (TH45M0NK) for IAT 806 at SIAT, Simon Fraser University." />
+    <meta property="og:url" content="https://th45m0nk.github.io/projects/iat-806/lab10-bonus/" />
+    <meta property="og:image" content="https://th45m0nk.github.io/storage/og-image.png" />
+    <meta name="twitter:card" content="summary_large_image" />
+
+    <!-- Three folders deep, so three levels up to the stylesheet -->
+    <link rel="stylesheet" href="../../../style.css" />
+
+    <style>
+      /* the game canvas: sharp, big pixels, and no mouse arrow (the swordsman is the cursor) */
+      canvas.arcade {
+        image-rendering: pixelated;
+        image-rendering: crisp-edges;
+        cursor: none;
+        touch-action: none;
+        border: 1px solid var(--muted);
+      }
+      /* nothing of the game shows until the start button is pressed */
+      body:not(.playing) canvas {
+        display: none;
+      }
+      #start-panel label {
+        display: block;
+        font-size: 0.8rem;
+        color: var(--accent);
+        margin-bottom: 0.15rem;
+      }
+      #start-panel input,
+      #start-panel select,
+      #start-panel button,
+      #controls button {
+        display: block;
+        width: 100%;
+        margin-bottom: 0.7rem;
+        font: inherit;
+        font-size: 0.95rem;
+        padding: 0.4rem 0.5rem;
+        background: var(--paper);
+        color: var(--ink);
+        border: 1px solid var(--muted);
+        border-radius: 0;
+        color-scheme: dark;
+      }
+      #start-panel button,
+      #controls button {
+        cursor: pointer;
+        text-align: left;
+      }
+      #start-panel button:hover:not(:disabled),
+      #controls button:hover {
+        background: var(--hover);
+        border-color: var(--hover);
+        color: var(--paper);
+      }
+      #start-panel button:disabled {
+        opacity: 0.5;
+        cursor: wait;
+      }
+      #start-panel input:focus,
+      #start-panel select:focus {
+        outline: 1px solid var(--accent);
+      }
+      #start-panel .prompt {
+        color: var(--accent);
+        margin: 0 0 0.4rem;
+      }
+      #start-panel .small {
+        font-size: 0.8rem;
+        color: var(--muted);
+      }
+      #start-panel .err {
+        color: var(--hover);
+      }
+      #controls[hidden] {
+        display: none;
+      }
+      #controls {
+        display: flex;
+        gap: 0.6rem;
+        flex-wrap: wrap;
+        margin-bottom: 0.6rem;
+      }
+      #controls button {
+        width: auto;
+        margin: 0;
+      }
+      .cast {
+        font-size: 0.85rem;
+        color: var(--muted);
+      }
+    </style>
+
+    <!-- p5.js, version 2.3.3. Every sketch page needs this line. -->
+    <script src="https://cdn.jsdelivr.net/npm/p5@2.3.3/lib/p5.min.js"></script>
+    <!-- Helpers: the pictures, the generated sound and the AI voices -->
+    <script src="sprites.js"></script>
+    <script src="audio.js"></script>
+    <script src="llm.js"></script>
+    <!-- Your code. Keep these two lines last, in this order. -->
+    <script src="personalities.js"></script>
+    <script src="sketch.js"></script>
+  </head>
+  <body class="project">
+    <header>
+      <a class="site-name" href="../../../index.html">TH45M0NK</a>
+      <nav>
+        <a href="../../../index.html">Home</a>
+        <div class="nav-drop">
+          <a href="../../../projects/index.html" aria-current="page">Projects</a>
+          <div class="nav-sub">
+            <a href="../../../projects/siat/index.html">SIAT</a>
+            <a href="../../../projects/immersive/index.html">Immersive</a>
+            <a href="../../../projects/cgi-vfx/index.html">CGI/VFX</a>
+            <a href="../../../projects/graphic-design/index.html">Graphic Design</a>
+            <a href="../../../projects/photography/index.html">Photography</a>
+            <a href="../../../projects/publications/index.html">Publications</a>
+          </div>
+        </div>
+        <a href="../../../cv/index.html">CV</a>
+        <span class="nav-divider" aria-hidden="true"></span>
+        <a href="https://www.youtube.com/@th45m0nk" target="_blank" rel="noopener">YouTube</a>
+        <a href="https://www.instagram.com/th45m0nk/" target="_blank" rel="noopener">IG</a>
+      </nav>
+    </header>
+
+    <main>
+      <a class="back" href="../index.html">&larr; IAT 806</a>
+
+      <h1>Lab 10 — The Lantern Swordsman [bonus]</h1>
+      <p class="tagline">an isometric 8-bit graveyard duel · generated sound · live AI dialogue · p5.js</p>
+
+      <p>
+        The lab's creatures became a graveyard of rivals, and the mouse became a swordsman. Move the mouse to walk. Left click: three sword strokes. Right click: call Mochi, the
+        friend (right click again to say goodbye). Space: the thunder move. M: sound on or off.
+      </p>
+      <p class="cast">
+        The rivals have personalities: the Bone Duelist charges straight in, the Wisp Apprentice creeps and faints, the Shadow Blade circles and hides, the Pumpkin Knight stops to pose.
+        When they are not chasing or running they can also doze off, get dizzy, hide behind a grave, dance, or play dead.
+      </p>
+
+      <!-- Step 1: the key. Nothing loads until this is done (same idea as Lab 09). -->
+      <section id="start-panel">
+        <p class="prompt">step 1: your OpenRouter key</p>
+        <div>
+          <label for="key">OpenRouter key</label>
+          <input id="key" type="password" placeholder="sk-or-..." autocomplete="new-password" />
+        </div>
+        <div>
+          <label for="model">free model</label>
+          <select id="model"><option value="openrouter/free">openrouter/free (router)</option></select>
+        </div>
+        <button id="start-ai" type="button">start the game with AI voices</button>
+        <button id="start-stock" type="button">or play without AI (stock dialogue)</button>
+        <p id="start-message" class="small">
+          Paste your own key first. It stays in this page, is only sent to OpenRouter, and is not saved anywhere. The AI writes the characters' dialogue (one call at the start, then a few
+          spaced-out calls while you play, at most 20). Free models allow 20 calls a minute and 50 a day on a new account. Every sound in the game is generated in your browser, and the
+          sound starts when you press a button here.
+        </p>
+      </section>
+
+      <div id="controls" hidden>
+        <button id="btn-friend" type="button">call / dismiss Mochi</button>
+        <button id="btn-thunder" type="button">thunder</button>
+        <button id="btn-sound" type="button">sound: on</button>
+      </div>
+      <!-- p5 puts the canvas at the end of <main>, right below this line -->
+    </main>
+
+    <footer>
+      <p><a href="../index.html">&larr; Back to IAT 806</a></p>
+    </footer>
+  </body>
+</html>
