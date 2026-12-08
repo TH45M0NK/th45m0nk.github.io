@@ -69,7 +69,7 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=2", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=3", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
       sound.master = ctx.createGain();
       sound.master.gain.value = 0;
@@ -205,15 +205,22 @@ window.GeometryLive = (() => {
       pc.ontrack = (e) => {
         if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0; // show every frame as soon as it is here
         video.srcObject = e.streams[0] || new MediaStream([e.track]);
-        video.play().catch(() => {});
-        video.requestVideoFrameCallback(() => {
+        const ready = () => {
           if (done || peer !== pc) return;
           done = true;
           clearTimeout(timer);
           onEnd = ended;
           fade(6);
           resolve();
-        });
+        };
+        video.play().catch(() => {});
+        video.requestVideoFrameCallback(ready);
+        // browsers sometimes forget to announce the first picture, or to start playing. look for ourselves too
+        const look = setInterval(() => {
+          if (done || peer !== pc) return clearInterval(look);
+          if (video.paused) video.play().catch(() => {});
+          else if (video.readyState >= 2 && video.videoWidth > 2) ready();
+        }, 250);
       };
     });
   }
