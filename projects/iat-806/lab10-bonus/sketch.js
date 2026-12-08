@@ -909,7 +909,7 @@ function friendLogic() {
       }
     }
     f.speak(pick(LINES.friend.arrive), 120, true);
-    liveReaction("friend", "dropping in from the sky to help the swordsman, very hungry", "arrive", false, f);
+    liveReaction("friend", "dropping in from the sky to help the swordsman, very hungry", "arrive", true, f);
   }
 
   // after the landing dance, Mochi fights: it goes after the nearest rival that can still fight
