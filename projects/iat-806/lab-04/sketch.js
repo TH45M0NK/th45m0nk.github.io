@@ -1,6 +1,7 @@
 let frames = []; // first dance animation
 let frames2 = []; // second dance animation
 let numFrames = 8;
+const SECOND_DANCE_FOLDER = null;
 
 let numcol = 8;
 let numrows = 4;
@@ -18,7 +19,7 @@ const SCALE_BOOST = 1.2; // bump this to tweak overall animation size
 async function setup() {
   createCanvas(800, 400);
 
-  for (let i = 0; i < numFrames; i++) {
+  for (let i = 1; i <= numFrames; i++) {
     let fileName = "dance_frames/dancer" + i + ".png";
     try {
       let img = await loadImage(fileName);
@@ -28,8 +29,8 @@ async function setup() {
     }
   }
 
-  for (let i = 0; i < numFrames; i++) {
-    let fileName = "dance_frames2/dancer" + i + ".png"; // update this path
+  for (let i = 1; SECOND_DANCE_FOLDER && i <= numFrames; i++) {
+    let fileName = SECOND_DANCE_FOLDER + "/dancer" + i + ".png";
     try {
       let img = await loadImage(fileName);
       frames2.push(img);
