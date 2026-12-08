@@ -69,6 +69,13 @@ window.Person = (() => {
     return { date, time, chart, lagna: time && place ? chart.lagna : null };
   }
 
+  // the favorite color as one number, or -1 when the chart decides
+  function favorite() {
+    const picked = document.querySelector('input[name="p-color"]:checked');
+    const value = picked && picked.value === "own" ? $("p-own").value : picked ? picked.value : "";
+    return /^#[0-9a-f]{6}$/i.test(value) ? parseInt(value.slice(1), 16) : -1;
+  }
+
   function readPerson() {
     const name = $("p-name").value.trim();
     const said = readName(name);
@@ -102,6 +109,7 @@ window.Person = (() => {
         nameNumber: said.number,
         life: root(date.replace(/-/g, "").split("").reduce((a, b) => a + Number(b), 0)), // all digits of the date
         seed: seedOf(name.toLowerCase() + date),
+        color: favorite(),
       },
     };
   }
@@ -240,6 +248,7 @@ ${facts}`;
     place = null;
     places = [];
     for (const id of ["p-name", "p-date", "p-time", "p-place"]) $(id).value = "";
+    $("p-chart").checked = true;
     $("p-results").hidden = true;
     note("");
   }
@@ -254,6 +263,7 @@ ${facts}`;
     }
   }
   $("p-date").addEventListener("change", turnSky);
+  for (const when of ["click", "input"]) $("p-own").addEventListener(when, () => ($("p-own-on").checked = true));
   $("p-time").addEventListener("change", turnSky);
   $("p-find").addEventListener("click", findPlace);
   $("p-results").addEventListener("change", pickPlace);

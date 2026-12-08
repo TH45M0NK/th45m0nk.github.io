@@ -223,12 +223,25 @@ window.Hud = (() => {
         const dt = document.createElement("dt");
         const dd = document.createElement("dd");
         dt.textContent = k;
-        dd.textContent = v;
+        dd.append(v);
         return [dt, dd];
       })
     );
   }
   const RULE = { frequency: "frequency", symmetry: "symmetry lines", harmonic: "harmonic" };
+
+  // where the theme comes from, and its three colors: main form, second form, particles
+  function palette(yours) {
+    const box = document.createElement("span");
+    box.className = "palette";
+    box.append(yours.favorite ? "favorite" : yours.planet);
+    for (const c of yours.colors.split(" ")) {
+      const i = document.createElement("i");
+      i.style.background = c;
+      box.append(i);
+    }
+    return box;
+  }
 
   // yours: what TouchDesigner made of the numbers
   function visitor(p, yours) {
@@ -241,7 +254,8 @@ window.Hud = (() => {
       ["Element", yours.element],
       ["Division", yours.division + " " + (RULE[yours.rule] || yours.rule)],
       ["Second", yours.layer],
-      ["Colors", yours.planet === yours.sunPlanet ? yours.planet : yours.planet + ", " + yours.sunPlanet],
+      ["Harmony", yours.theme],
+      ["Colors", palette(yours)],
     ]);
     rows("rows-voice", [["Root tone", yours.tone.toFixed(1) + " Hz"], ["Planet", yours.planet]]);
     $("letters").replaceChildren(

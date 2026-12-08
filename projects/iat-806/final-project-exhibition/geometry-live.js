@@ -14,6 +14,11 @@ window.GeometryLive = (() => {
   const TD = "ws://127.0.0.1:9981";
   const WAIT_MS = 6000; // no picture after this long = not there
   const AGAIN_MS = 3000; // then look again
+  const LOAD_MAX_S = 10; // the whole loading, with the waiting before it, never takes longer
+  const READY_MS = 350; // TouchDesigner has changed everything this long after its answer
+  const PATIENCE_MS = 1500; // start anyway when the answer does not come
+  const PIXEL = 6; // size of one loading pixel on the screen, like the pixels of the menu
+  const calm = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
   // only the local portal looks for TouchDesigner. the website never tries to reach a visitor's computer
   const isPortal = location.hostname === "127.0.0.1" || location.hostname === "localhost";
 
@@ -61,7 +66,7 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=8", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=9", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
       sound.node.port.onmessage = (e) => onSing(e.data);
       sound.master = ctx.createGain();
@@ -137,6 +142,49 @@ window.GeometryLive = (() => {
       int v = int(texelFetch(img, ivec2(p.x >> 2, p.y), 0)[p.x & 3]); // whole numbers up to 16777215: exact
       c = vec4(vec3(v & 255, (v >> 8) & 255, (v >> 16) & 255) / 255.0, 1.0);
     }`;
+  // the loading: the picture is already complete and alive, but the window shows it like a screen that receives it
+  // pixel by pixel. every pixel waits for its turn as a dark pixel of the menu screen, wakes up as a big block in the
+  // colors of the website, and gets finer until it is the real picture. rows slip sideways, less and less
+  const LOAD = `#version 300 es
+    precision highp float; precision highp int; precision highp sampler2D;
+    uniform sampler2D img; uniform vec3 place; uniform float load, time, cells; uniform vec3 accent, hot; out vec4 c;
+    float rnd(vec3 p) {
+      uvec3 v = uvec3(ivec3(p) + 4096) * uvec3(1597334673u, 3812015801u, 2798796415u);
+      uint n = (v.x ^ v.y ^ v.z) * 1597334673u;
+      return float((n ^ (n >> 15)) >> 8) / 16777216.0;
+    }
+    void main() {
+      vec2 uv = (gl_FragCoord.xy - place.xy) / place.z;
+      float tick = floor(time * 9.0);
+      float left = 1.0 - load;
+      // torn rows: only a few at a time, and always in whole pixels
+      float band = floor(uv.y * cells / 3.0);
+      if (rnd(vec3(band, tick, 7.0)) < 0.16 * left) uv.x += floor((rnd(vec3(band, tick, 8.0)) - 0.5) * 14.0 * left) / cells;
+      vec2 cell = floor(uv * cells);
+      vec2 in_ = fract(uv * cells);
+      // when it is the turn of this pixel: by chance, in clusters, and roughly from the top to the bottom
+      float turn = 0.4 * rnd(vec3(cell, 1.0)) + 0.25 * rnd(vec3(floor(cell / 4.0), 2.0)) + 0.15 * rnd(vec3(floor(cell / 12.0), 3.0)) + 0.2 * (1.0 - uv.y);
+      float age = (load * 1.3 - turn) / 0.3;                                // 0 = wakes up, 1 = finished
+      vec3 seen = textureLod(img, (gl_FragCoord.xy - place.xy) / place.z, 0.0).rgb;
+      if (age >= 1.0 && cell == floor((gl_FragCoord.xy - place.xy) / place.z * cells)) { c = vec4(seen, 1.0); return; }
+      float gap = step(0.25, in_.x) * step(0.25, in_.y);                    // the thin dark line between the pixels
+      if (age < 0.0) {
+        float spark = step(0.992, rnd(vec3(cell, tick + 20.0)));
+        vec3 dark = vec3(mod(cell.y, 2.0) < 1.0 ? 0.063 : 0.0);
+        if (in_.x > 0.25 && in_.x < 0.5 && in_.y > 0.5 && in_.y < 0.75) dark = vec3(0.133);
+        c = vec4(mix(dark, vec3(0.17), spark), 1.0);
+        return;
+      }
+      int big = int(floor(3.0 * (1.0 - clamp(age * 1.1, 0.0, 1.0)) + 0.5)); // blocks of 8, 4, 2 and 1 pixels
+      float size = cells / float(1 << big);
+      vec2 mid = (floor(uv * size) + 0.5) / size;
+      vec3 block = textureLod(img, mid, log2(float(textureSize(img, 0).x) / size)).rgb * (1.5 + 0.5 * float(big));
+      float light = clamp(max(block.r, max(block.g, block.b)), 0.0, 1.0);
+      vec3 site = light < 0.5 ? accent * light * 1.6 : mix(accent * 0.8, hot, light * 2.0 - 1.0);
+      vec3 col = mix(site, block, smoothstep(0.25, 0.7, age));
+      col = max(col, accent * 0.35 * step(age, 0.05));                      // a short glow when it wakes up
+      c = vec4(mix(col * mix(0.45, 1.0, gap), seen, smoothstep(0.8, 1.0, age)), 1.0);
+    }`;
   // the window is usually smaller than the picture. every screen pixel is the average of all the picture pixels under
   // it, so thin lines stay even and do not flicker
   const SHOW = `#version 300 es
@@ -175,7 +223,19 @@ window.GeometryLive = (() => {
     };
     const unpack = program(UNPACK);
     const show = program(SHOW);
-    const place = gl.getUniformLocation(show, "place");
+    const load = program(LOAD);
+    const at = (p, name) => gl.getUniformLocation(p, name);
+    const place = at(show, "place");
+    const u = Object.fromEntries(["place", "load", "time", "cells", "accent", "hot"].map((k) => [k, at(load, k)]));
+    const css = document.createElement("canvas").getContext("2d", { willReadFrequently: true });
+    const siteColor = (name, other) => {
+      css.fillStyle = other;
+      css.fillStyle = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+      css.fillRect(0, 0, 1, 1);
+      return [...css.getImageData(0, 0, 1, 1).data].slice(0, 3).map((v) => v / 255);
+    };
+    const accent = siteColor("--accent", "#f0db19");
+    const hot = siteColor("--hover", "#ffaa00");
     const raw = texture(gl.NEAREST);
     const img = texture(gl.LINEAR);
     const target = gl.createFramebuffer();
@@ -183,7 +243,8 @@ window.GeometryLive = (() => {
     return {
       canvas,
       lost: () => gl.isContextLost(),
-      draw(data) {
+      // a new picture from TouchDesigner
+      take(data) {
         const n = Math.round(Math.sqrt(data.byteLength / 4)); // the picture is square
         if (n !== size) {
           size = n;
@@ -200,7 +261,10 @@ window.GeometryLive = (() => {
         gl.viewport(0, 0, n, n);
         gl.useProgram(unpack);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
-
+      },
+      // how much of it is loaded: 0 = nothing, 1 = the exact picture
+      show(loaded, seconds) {
+        if (!size) return;
         // as many pixels as the screen really has, also in full screen
         const w = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
         const h = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
@@ -215,9 +279,19 @@ window.GeometryLive = (() => {
         gl.clearColor(0, 0, 0, 1);
         gl.clear(gl.COLOR_BUFFER_BIT);
         gl.viewport(x, y, side, side);
-        gl.useProgram(show);
-        gl.uniform3f(place, x, y, side);
+        const loading = loaded < 1;
+        gl.useProgram(loading ? load : show);
+        gl.uniform3f(loading ? u.place : place, x, y, side);
         gl.bindTexture(gl.TEXTURE_2D, img);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, loading ? gl.LINEAR_MIPMAP_NEAREST : gl.LINEAR);
+        if (loading) {
+          gl.generateMipmap(gl.TEXTURE_2D); // the big blocks are the average of everything under them
+          gl.uniform1f(u.load, loaded);
+          gl.uniform1f(u.time, seconds);
+          gl.uniform1f(u.cells, Math.round(side / devicePixelRatio / PIXEL));
+          gl.uniform3fv(u.accent, accent);
+          gl.uniform3fv(u.hot, hot);
+        }
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       },
     };
@@ -251,6 +325,7 @@ window.GeometryLive = (() => {
   // starts the visit at once, with or without TouchDesigner. gives back what the numbers of the visitor become.
   //   person        from person.js, or null
   //   on.picture()  the first picture of TouchDesigner is there
+  //   on.loading(x) how much of the picture is loaded, 0 to 1
   //   on.drawn(now) every new picture
   //   on.none(why)  there is no picture (any more): "engine" = TouchDesigner does not run, "moved" = it is open in another window
   //   on.yours(m)   TouchDesigner has made a geometry of the person
@@ -273,6 +348,7 @@ window.GeometryLive = (() => {
     const ws = new WebSocket(TD);
     let shown = false;
     let fromTD = false;
+    let readyAt = me.person ? Infinity : 0; // when TouchDesigner shows the geometry of this visitor
     socket = ws;
     const fail = (why) => {
       if (socket !== ws) return;
@@ -296,7 +372,10 @@ window.GeometryLive = (() => {
         }
         tellAll(m);
       } else if (m.type === "moved") fail("moved");
-      else if (m.type === "yours") me.on.yours(m);
+      else if (m.type === "yours") {
+        readyAt = performance.now() + READY_MS;
+        me.on.yours(m);
+      }
       else if (m.type === "pixels") {
         receive(m);
         if (me.person) ws.send(JSON.stringify(me.person.message)); // only numbers
@@ -308,14 +387,35 @@ window.GeometryLive = (() => {
       px.binaryType = "arraybuffer";
       pixels = px;
       let newest = null;
-      const paint = (now) => {
+      let waiting = false; // a drawing is already planned
+      let first = 0; // when the first picture came
+      let began = 0; // when the loading began
+      let loaded = calm || me.seen ? 1 : 0; // after a short break of the connection there is no second loading
+      const seconds = Math.min(LOAD_MAX_S, Math.max(0.5, m.load || 8));
+      const plan = () => {
+        if (!waiting) requestAnimationFrame(paint);
+        waiting = true;
+      };
+      const paint = () => {
+        waiting = false;
+        const now = performance.now();
         const data = newest;
         newest = null;
-        if (pixels !== px || !data) return;
+        if (pixels !== px || (!data && loaded === 1)) return;
+        if (!first) first = now;
+        if (loaded < 1) {
+          if (!began && now >= Math.min(readyAt, first + PATIENCE_MS)) began = now;
+          const long = Math.min(seconds * 1000, LOAD_MAX_S * 1000 - (began - first));
+          loaded = began ? Math.min(1, (now - began) / long) : 0;
+          me.on.loading(loaded);
+          if (loaded === 1) me.seen = true;
+          else plan(); // the pixels also move when TouchDesigner is busy
+        }
         try {
           if (!painter || painter.canvas !== me.canvas) painter = makePainter(me.canvas);
           if (painter.lost()) throw new Error("graphics card lost");
-          painter.draw(data);
+          if (data) painter.take(data);
+          painter.show(loaded, (now - first) / 1000);
         } catch (error) {
           painter = null;
           return fail(error.message);
@@ -325,12 +425,12 @@ window.GeometryLive = (() => {
           clearTimeout(timer);
           me.on.picture();
         }
-        me.on.drawn(now);
+        if (data) me.on.drawn(now);
       };
       px.onmessage = (e) => {
         px.send("k"); // "got it": TouchDesigner never sends more than the page can take
-        if (!newest) requestAnimationFrame(paint);
         newest = e.data;
+        plan();
       };
       px.onerror = px.onclose = () => fail("picture stopped");
     }

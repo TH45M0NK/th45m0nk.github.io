@@ -757,6 +757,78 @@ body.project main.exhibition h1 {
   color: var(--accent);
 }
 
+/* the favorite color: twelve pixels to choose from, or the color picker of the browser */
+.intro .choice {
+  display: flex;
+  align-items: center;
+  gap: 0.5em;
+  margin: 0 0 0.5em;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.intro input[type="radio"] {
+  appearance: none;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  border: 1px solid var(--quiet);
+  cursor: pointer;
+}
+
+.intro .choice input[type="radio"]:checked {
+  background: var(--accent);
+  border-color: var(--accent);
+}
+
+.intro .swatches {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 0.3em;
+  margin: 0 0 0.6em;
+}
+
+.intro .swatches input[type="radio"] {
+  width: 100%;
+  height: 1.5em;
+  background: var(--c);
+  border: 2px solid #000;
+  outline: 1px solid transparent;
+}
+
+.intro .swatches input[type="radio"]:hover {
+  outline-color: var(--quiet);
+}
+
+.intro .swatches input[type="radio"]:checked {
+  outline: 2px solid var(--ink);
+}
+
+.intro input[type="radio"]:focus-visible {
+  outline: 2px dashed var(--hover);
+}
+
+.intro input[type="color"] {
+  width: 2.6em;
+  height: 1.3em;
+  margin: 0;
+  padding: 0;
+  font-size: 1em;
+  border: 1px solid var(--quiet);
+  cursor: pointer;
+}
+
+/* the color theme in the HUD */
+.palette i {
+  display: inline-block;
+  width: 0.75em;
+  height: 0.75em;
+  margin-left: 0.3em;
+}
+
 /* two quiet rings show where the hands are */
 .hand {
   position: absolute;
@@ -799,6 +871,10 @@ body.project main.exhibition h1 {
 
   .reading {
     max-height: 12cqh;
+  }
+
+  .intro .swatches {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 

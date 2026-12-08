@@ -757,6 +757,10 @@
         showPicture(true, "");
         setStatus("YOUR GEOMETRY: LIVE", true);
       },
+      loading(x) {
+        const words = x < 1 ? "LOADING YOUR GEOMETRY " + Math.floor(x * 20) * 5 + "%" : "YOUR GEOMETRY: LIVE";
+        if (statusEl.textContent !== words) setStatus(words, true);
+      },
       drawn: countGeometry,
       none(why) {
         showPicture(false, why === "moved" ? "Open In Another Window" : "Need TD Engine Running");

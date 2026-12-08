@@ -29,6 +29,7 @@ window.Engine = (() => {
   ];
   // the lords of the nakshatras, in their order, with their tones in Hz
   const LORDS = [["Ketu", 87.81], ["Venus", 55.31], ["Sun", 63.11], ["Moon", 52.61], ["Mars", 72.36], ["Rahu", 58.54], ["Jupiter", 91.79], ["Saturn", 73.93], ["Mercury", 70.64]];
+  const PLANET_COLORS = { Ketu: [0.72, 0.78, 0.5], Venus: [1, 0.72, 0.85], Sun: [1, 0.45, 0.18], Moon: [0.85, 0.92, 1], Mars: [1, 0.28, 0.2], Rahu: [0.85, 0.55, 0.3], Jupiter: [1, 0.82, 0.3], Saturn: [0.35, 0.5, 1], Mercury: [0.35, 1, 0.55] };
   const ELEMENTS = [
     ["Fire", { Ground: 1.15, Hum: 0.8, Choir: 0.9, Overtone: 1, Throat: 1.5 }],
     ["Earth", { Ground: 1.2, Hum: 1.2, Choir: 0.7, Overtone: 0.6, Throat: 1.2 }],
@@ -41,11 +42,70 @@ window.Engine = (() => {
   // the settings of the TouchDesigner project without a visitor
   const BASE = { Sound: 1, Volume: 0.7, Ground: 1, Hum: 0.75, Choir: 0.5, Overtone: 0.1, Highlimit: 500, Root: 65.4, Throat: 0.4, Hall: 0.5, Reaction: 1, Smooth: 4, Breath: 1 };
 
+  const SCALE = 2.46; // the size of the main geometry
+
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // ---------------------------------------------------------------
+  // one color theme for everything
+  // ---------------------------------------------------------------
+  // calculated in OKLCH (lightness, strength, hue), where the same lightness looks equally bright in every hue.
+  // one hue leads, the others stand at the classic angles of the color wheel. how far the moon was from the sun picks
+  // the angle: close together (new moon) = neighbours, opposite (full moon) = opposite colors
+  const THEMES = [[60, "analogous", 30], [120, "triadic", 120], [160, "split complementary", 150], [181, "complementary", 180]];
+
+  function lch(rgb) {
+    const [r, g, b] = rgb.map((v) => (v <= 0.04045 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4)));
+    const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+    const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+    const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+    const x = 1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s;
+    const y = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
+    return [0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s, Math.hypot(x, y), (Math.atan2(y, x) * 180) / Math.PI];
+  }
+
+  // a color the screen cannot show gets weaker until it fits. its hue never changes
+  function hex(L, C, h) {
+    const x = Math.cos((h * Math.PI) / 180);
+    const y = Math.sin((h * Math.PI) / 180);
+    const at = (c) => {
+      const [l, m, s] = [[0.3963377774, 0.2158037573], [-0.1055613458, -0.0638541728], [-0.0894841775, -1.291485548]].map(([i, j]) => (L + c * (i * x + j * y)) ** 3);
+      return [4.0767416621 * l - 3.3077115913 * m + 0.2309699292 * s, -1.2684380046 * l + 2.6097574011 * m - 0.3413193965 * s, -0.0041960863 * l - 0.7034186147 * m + 1.707614701 * s];
+    };
+    const fits = (q) => Math.min(...q) >= -1e-4 && Math.max(...q) <= 1.0001;
+    let lo = 0;
+    let hi = C;
+    for (let i = 0; i < 20; i++) {
+      const mid = (lo + hi) / 2;
+      if (fits(at(mid))) lo = mid;
+      else hi = mid;
+    }
+    const q = at(fits(at(C)) ? C : lo).map((v) => clamp(v, 0, 1));
+    return "#" + q.map((v) => Math.floor((v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055) * 255 + 0.5).toString(16).padStart(2, "0")).join("");
+  }
+
+  // gives back the name of the harmony, and the colors of the main form, the second form and the particles
+  function theme(m, planet) {
+    let [L, C, h] = lch(PLANET_COLORS[planet]);
+    L = 0.8;
+    C = clamp(C, 0.06, 0.15);
+    h += (m.pada - 2.5) * 8; // the quarter of the nakshatra gives a fine nuance
+    if (m.color >= 0) {
+      const [fl, fc, fh] = lch([16, 8, 0].map((k) => ((m.color >> k) & 255) / 255)); // the favorite color of the visitor leads
+      L = Math.max(0.66, fl); // dark colors are lifted, so they shine on black
+      C = fc;
+      if (fc > 0.03) h = fh;
+    }
+    const away = 180 - Math.abs(m.phase * 360 - 180);
+    const [, word, angle] = THEMES.find(([limit]) => away < limit);
+    const side = m.nameNumber % 2 ? 1 : -1;
+    const soft = Math.min(C, 0.14);
+    return [word, [hex(L, C, h), hex(0.7, Math.max(0.03, soft * 0.95), h + side * angle), hex(0.85, Math.max(0.015, soft * 0.75), angle < 180 ? h - side * angle : h)].join(" ")];
+  }
 
   // m: the numbers of the visitor (person.js), or null
   function recipe(m) {
-    if (!m) return { solid: "cube", e8: 8, scale: 2, audio: { ...BASE }, about: null };
+    if (!m) return { solid: "cube", e8: 8, scale: SCALE, audio: { ...BASE }, about: null };
     const [solid, , most] = SIGNS[m.moonSign];
     const rule = RULES[m.moonSign % 3];
     const full = 0.5 - 0.5 * Math.cos(2 * Math.PI * m.phase); // 0 = new moon, 1 = full moon
@@ -55,8 +115,9 @@ window.Engine = (() => {
     const audio = { ...BASE, Root: tone, Breath: BASE.Breath * (0.85 + 0.5 * full) };
     for (const k in voices) audio[k] = BASE[k] * voices[k];
     const division = Math.min(m.pada, SOLIDS[solid][1][LIMIT[rule]], most);
-    const about = { type: "yours", solid: SOLIDS[solid][0], division, rule, layer: "E" + e8, planet, sunPlanet: SIGNS[m.sunSign][1], element, tone };
-    return { solid, e8, scale: 2 * (0.9 + 0.2 * full), audio, about };
+    const [word, colors] = theme(m, planet);
+    const about = { type: "yours", solid: SOLIDS[solid][0], division, rule, layer: "E" + e8, planet, sunPlanet: SIGNS[m.sunSign][1], element, tone, theme: word, favorite: m.color >= 0, colors };
+    return { solid, e8, scale: SCALE * (0.9 + 0.2 * full), audio, about };
   }
 
   // ---------------------------------------------------------------

@@ -20,17 +20,17 @@
 
     <!-- Three folders deep, so three levels up to the stylesheet -->
     <link rel="stylesheet" href="../../../style.css" />
-    <link rel="stylesheet" href="exhibition.css?v=8" />
+    <link rel="stylesheet" href="exhibition.css?v=9" />
     <!-- change the number after ?v= when a file changes, so browsers do not mix old and new files -->
     <!-- the birth chart comes from the Birth Chart App of Lab 09. astronomy-engine gives it the planet positions -->
     <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js" defer></script>
     <script src="../lab09-jyotish/chart.js" defer></script>
-    <script src="person.js?v=8" defer></script>
-    <script src="hands.js?v=8" defer></script>
-    <script src="engine.js?v=8" defer></script>
-    <script src="geometry-live.js?v=8" defer></script>
-    <script src="hud.js?v=8" defer></script>
-    <script src="exhibition.js?v=8" defer></script>
+    <script src="person.js?v=9" defer></script>
+    <script src="hands.js?v=9" defer></script>
+    <script src="engine.js?v=9" defer></script>
+    <script src="geometry-live.js?v=9" defer></script>
+    <script src="hud.js?v=9" defer></script>
+    <script src="exhibition.js?v=9" defer></script>
   </head>
   <body class="project">
     <header>
@@ -107,6 +107,26 @@
             <label for="p-key">OpenRouter key</label>
             <input id="p-key" type="password" placeholder="sk-or-..." autocomplete="new-password" />
             <p class="small">An AI model writes a short text about your chart. It does not get your name or date. The key is not saved.</p>
+          </fieldset>
+          <fieldset class="panel is-left is-lower">
+            <legend>Favorite color <i>optional</i></legend>
+            <label class="choice"><input id="p-chart" type="radio" name="p-color" value="" checked /> my birth chart decides</label>
+            <div class="swatches">
+              <input type="radio" name="p-color" value="#e5383b" aria-label="red" title="red" style="--c: #e5383b" />
+              <input type="radio" name="p-color" value="#f48c06" aria-label="orange" title="orange" style="--c: #f48c06" />
+              <input type="radio" name="p-color" value="#f5d90a" aria-label="yellow" title="yellow" style="--c: #f5d90a" />
+              <input type="radio" name="p-color" value="#9bd32f" aria-label="lime" title="lime" style="--c: #9bd32f" />
+              <input type="radio" name="p-color" value="#2fa84f" aria-label="green" title="green" style="--c: #2fa84f" />
+              <input type="radio" name="p-color" value="#1fb8a6" aria-label="turquoise" title="turquoise" style="--c: #1fb8a6" />
+              <input type="radio" name="p-color" value="#38a9e8" aria-label="sky blue" title="sky blue" style="--c: #38a9e8" />
+              <input type="radio" name="p-color" value="#3a5be0" aria-label="blue" title="blue" style="--c: #3a5be0" />
+              <input type="radio" name="p-color" value="#7d4fd6" aria-label="violet" title="violet" style="--c: #7d4fd6" />
+              <input type="radio" name="p-color" value="#b44bd0" aria-label="purple" title="purple" style="--c: #b44bd0" />
+              <input type="radio" name="p-color" value="#ef6fa8" aria-label="pink" title="pink" style="--c: #ef6fa8" />
+              <input type="radio" name="p-color" value="#ffffff" aria-label="white" title="white" style="--c: #ffffff" />
+            </div>
+            <label class="choice"><input id="p-own-on" type="radio" name="p-color" value="own" /> another color <input id="p-own" type="color" value="#c98b5a" aria-label="pick another color" /></label>
+            <p class="small">Your color leads. The other colors are chosen to be in harmony with it.</p>
           </fieldset>
           <fieldset class="panel is-right is-upper">
             <legend>More exact <i>optional</i></legend>
