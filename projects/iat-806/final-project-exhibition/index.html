@@ -20,10 +20,10 @@
 
     <!-- Three folders deep, so three levels up to the stylesheet -->
     <link rel="stylesheet" href="../../../style.css" />
-    <link rel="stylesheet" href="exhibition.css?v=3" />
+    <link rel="stylesheet" href="exhibition.css?v=4" />
     <!-- change the number after ?v= when a file changes, so browsers do not mix old and new files -->
-    <script src="geometry-live.js?v=3" defer></script>
-    <script src="exhibition.js?v=3" defer></script>
+    <script src="geometry-live.js?v=4" defer></script>
+    <script src="exhibition.js?v=4" defer></script>
   </head>
   <body class="project">
     <header>
@@ -56,7 +56,7 @@
       <div id="stage" class="stage">
         <canvas id="screen" aria-hidden="true"></canvas>
         <!-- the running TouchDesigner picture. it is empty until See Your Geometry is pressed -->
-        <video id="geometry" class="geometry" muted playsinline hidden aria-label="Live sacred geometry"></video>
+        <canvas id="geometry" class="geometry" hidden role="img" aria-label="Live sacred geometry"></canvas>
 
         <p class="hud hud-title">FINAL PROJECT EXHIBITION</p>
         <p id="fps" class="fps" aria-hidden="true">FPS --</p>

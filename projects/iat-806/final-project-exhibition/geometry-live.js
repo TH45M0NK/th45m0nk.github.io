@@ -3,7 +3,8 @@
 // made live from its values.
 //
 // how it works:
-//   1. the page asks TouchDesigner (on this same computer) for the picture. the two then talk directly (WebRTC).
+//   1. the page asks TouchDesigner (on this same computer) for the picture. every frame arrives complete, pixel by
+//      pixel. there is no video compression, so the lines and particles look the same as in TouchDesigner.
 //   2. TouchDesigner also sends its live numbers 20 times per second: rotation, movement, feedback, chord...
 //   3. the mantra (mantra-worklet.js) follows those numbers slowly. nothing is recorded, every moment is new.
 // on any other computer TouchDesigner is not there, and connect() simply says so.
@@ -29,7 +30,7 @@ window.GeometryLive = (() => {
 
   const here = document.currentScript.src;
   let socket = null;
-  let peer = null;
+  let pixels = null; // the second connection, only for the picture
   let onEnd = null;
 
   // ---------------------------------------------------------------
@@ -69,7 +70,7 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=3", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=4", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
       sound.master = ctx.createGain();
       sound.master.gain.value = 0;
@@ -88,7 +89,7 @@ window.GeometryLive = (() => {
 
   function fade(seconds) {
     if (!sound.master) return;
-    const live = peer && sound.on && sound.tdOn;
+    const live = pixels && sound.on && sound.tdOn;
     sound.master.gain.setTargetAtTime(live ? sound.volume : 0, sound.ctx.currentTime, seconds / 3);
   }
 
@@ -123,12 +124,109 @@ window.GeometryLive = (() => {
   // ---------------------------------------------------------------
   // the picture
   // ---------------------------------------------------------------
+  // draws the frames with the graphics card. one number (float) holds the red, green and blue of one pixel
+  const VERTEX = `#version 300 es
+    void main() { gl_Position = vec4(vec2((gl_VertexID << 1) & 2, gl_VertexID & 2) * 2.0 - 1.0, 0.0, 1.0); }`;
+  const UNPACK = `#version 300 es
+    precision highp float; precision highp int; precision highp sampler2D;
+    uniform sampler2D img; out vec4 c;
+    void main() {
+      ivec2 p = ivec2(gl_FragCoord.xy);
+      int v = int(texelFetch(img, ivec2(p.x >> 2, p.y), 0)[p.x & 3]); // whole numbers up to 16777215: exact
+      c = vec4(vec3(v & 255, (v >> 8) & 255, (v >> 16) & 255) / 255.0, 1.0);
+    }`;
+  // the window is usually smaller than the picture. every screen pixel is the average of all the picture pixels under
+  // it, so thin lines stay even and do not flicker
+  const SHOW = `#version 300 es
+    precision highp float; precision highp sampler2D;
+    uniform sampler2D img; uniform vec3 place; out vec4 c;
+    void main() {
+      vec3 sum = vec3(0.0);
+      float wide = max(0.0, 1.0 - place.z / float(textureSize(img, 0).x)); // 0 = same size: every pixel exactly as it is
+      for (int y = 0; y < 4; y++) for (int x = 0; x < 4; x++)
+        sum += textureLod(img, (gl_FragCoord.xy - place.xy + (vec2(x, y) - 1.5) / 4.0 * wide) / place.z, 0.0).rgb;
+      c = vec4(sum / 16.0, 1.0);
+    }`;
+
+  let painter = null;
+  function makePainter(canvas) {
+    const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+    if (!gl) throw new Error("no WebGL2");
+    const program = (fragment) => {
+      const p = gl.createProgram();
+      for (const [kind, code] of [[gl.VERTEX_SHADER, VERTEX], [gl.FRAGMENT_SHADER, fragment]]) {
+        const sh = gl.createShader(kind);
+        gl.shaderSource(sh, code);
+        gl.compileShader(sh);
+        gl.attachShader(p, sh);
+      }
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("the picture shader failed");
+      return p;
+    };
+    const texture = (filter) => {
+      const t = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      for (const side of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, side, gl.CLAMP_TO_EDGE);
+      for (const way of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, way, filter);
+      return t;
+    };
+    const unpack = program(UNPACK);
+    const show = program(SHOW);
+    const place = gl.getUniformLocation(show, "place");
+    const raw = texture(gl.NEAREST);
+    const img = texture(gl.LINEAR);
+    const target = gl.createFramebuffer();
+    let size = 0;
+    return {
+      canvas,
+      lost: () => gl.isContextLost(),
+      draw(data) {
+        const n = Math.round(Math.sqrt(data.byteLength / 4)); // the picture is square
+        if (n !== size) {
+          size = n;
+          gl.bindTexture(gl.TEXTURE_2D, img);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, n, n, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+          gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+          gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, img, 0);
+          gl.bindTexture(gl.TEXTURE_2D, raw);
+          gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA32F, n / 4, n, 0, gl.RGBA, gl.FLOAT, null);
+        }
+        gl.bindTexture(gl.TEXTURE_2D, raw);
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, n / 4, n, gl.RGBA, gl.FLOAT, new Float32Array(data));
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target);
+        gl.viewport(0, 0, n, n);
+        gl.useProgram(unpack);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+        // as many pixels as the screen really has, also in full screen
+        const w = Math.max(1, Math.round(canvas.clientWidth * devicePixelRatio));
+        const h = Math.max(1, Math.round(canvas.clientHeight * devicePixelRatio));
+        if (canvas.width !== w || canvas.height !== h) {
+          canvas.width = w;
+          canvas.height = h;
+        }
+        const side = Math.min(w, h);
+        const x = (w - side) >> 1;
+        const y = (h - side) >> 1;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        gl.viewport(x, y, side, side);
+        gl.useProgram(show);
+        gl.uniform3f(place, x, y, side);
+        gl.bindTexture(gl.TEXTURE_2D, img);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+      },
+    };
+  }
+
   function close(reason) {
     const tell = onEnd;
     onEnd = null;
     const s = socket;
-    const p = peer;
-    socket = peer = null;
+    const p = pixels;
+    socket = pixels = null;
     fade(1.5);
     if (s) s.close();
     if (p) p.close();
@@ -136,38 +234,17 @@ window.GeometryLive = (() => {
     if (tell) tell(reason);
   }
 
-  // WebRTC starts carefully, with a small and blurry picture, because it expects the internet. both sides are on
-  // this computer, so we ask for the full quality at once (kbps is the Picture Quality set in TouchDesigner)
-  function fullQuality(sdp, kbps) {
-    const out = [];
-    let video = false;
-    for (const line of sdp.split("\r\n")) {
-      out.push(line);
-      if (line.startsWith("m=")) video = line.startsWith("m=video");
-      if (!video) continue;
-      // b=AS lifts the encoder's own limit (about 2 Mb/s), which would shrink the picture
-      if (line.startsWith("c=")) out.push("b=AS:" + kbps);
-      const vp8 = line.match(/^a=rtpmap:(\d+) VP8\/90000/);
-      if (vp8) {
-        const low = Math.round(kbps * 0.6);
-        out.push(`a=fmtp:${vp8[1]} x-google-min-bitrate=${low};x-google-start-bitrate=${kbps};x-google-max-bitrate=${kbps}`);
-      }
-    }
-    return out.join("\r\n");
-  }
-
-  // gives back a promise: ready when the first picture is visible in the video element
-  function connect(video, ended) {
+  // gives back a promise: ready when the first picture is drawn on the canvas.
+  // drawn(now) is called for every new picture, ended(reason) when TouchDesigner stops
+  function connect(canvas, ended, drawn) {
     close();
     if (!isExhibitionComputer()) return Promise.reject(new Error("not the exhibition computer"));
     startSound().catch(() => {}); // the picture still works without sound
     return new Promise((resolve, reject) => {
+      if (!painter || painter.canvas !== canvas) painter = makePainter(canvas);
       let done = false;
       const ws = new WebSocket(TD);
-      const pc = new RTCPeerConnection();
       socket = ws;
-      peer = pc;
-      const early = []; // addresses that arrive before the offer is in place
       const fail = (why) => {
         if (socket !== ws) return;
         clearTimeout(timer);
@@ -178,50 +255,46 @@ window.GeometryLive = (() => {
         } else close(why);
       };
       const timer = setTimeout(() => fail("timeout"), WAIT_MS);
-      ws.onopen = () => ws.send(JSON.stringify({ type: "hello" }));
+      ws.onopen = () => ws.send(JSON.stringify({ type: "hello", want: "pixels" }));
       ws.onerror = () => fail("not running");
       ws.onclose = () => fail("stopped");
-      ws.onmessage = async (e) => {
+      ws.onmessage = (e) => {
         const m = JSON.parse(e.data);
         if (m.type === "live") hear(m);
         else if (m.type === "moved") fail("opened somewhere else");
-        else if (m.type === "offer") {
-          await pc.setRemoteDescription({ type: "offer", sdp: m.sdp });
-          await pc.setLocalDescription(await pc.createAnswer());
-          ws.send(JSON.stringify({ type: "answer", sdp: fullQuality(pc.localDescription.sdp, m.kbps || 30000) }));
-          early.splice(0).forEach((c) => pc.addIceCandidate(c).catch(() => {}));
-        } else if (m.type === "ice") {
-          const c = { candidate: m.candidate, sdpMLineIndex: m.line, sdpMid: m.mid };
-          if (pc.remoteDescription) pc.addIceCandidate(c).catch(() => {});
-          else early.push(c);
-        }
+        else if (m.type === "pixels" && socket === ws) receive(m);
       };
-      pc.onicecandidate = (e) => {
-        if (e.candidate && ws.readyState === 1) {
-          ws.send(JSON.stringify({ type: "ice", candidate: e.candidate.candidate, line: e.candidate.sdpMLineIndex, mid: e.candidate.sdpMid }));
-        }
-      };
-      pc.onconnectionstatechange = () => pc.connectionState === "failed" && fail("connection lost");
-      pc.ontrack = (e) => {
-        if ("jitterBufferTarget" in e.receiver) e.receiver.jitterBufferTarget = 0; // show every frame as soon as it is here
-        video.srcObject = e.streams[0] || new MediaStream([e.track]);
-        const ready = () => {
-          if (done || peer !== pc) return;
-          done = true;
-          clearTimeout(timer);
-          onEnd = ended;
-          fade(6);
-          resolve();
+
+      function receive(m) {
+        const px = new WebSocket(`ws://127.0.0.1:${m.port}/${m.key}`);
+        px.binaryType = "arraybuffer";
+        pixels = px;
+        let newest = null;
+        const paint = (now) => {
+          const data = newest;
+          newest = null;
+          if (pixels !== px || !data) return;
+          if (painter.lost()) {
+            painter = null;
+            return fail("graphics card lost");
+          }
+          painter.draw(data);
+          if (!done) {
+            done = true;
+            clearTimeout(timer);
+            onEnd = ended;
+            fade(6);
+            resolve();
+          }
+          if (drawn) drawn(now);
         };
-        video.play().catch(() => {});
-        video.requestVideoFrameCallback(ready);
-        // browsers sometimes forget to announce the first picture, or to start playing. look for ourselves too
-        const look = setInterval(() => {
-          if (done || peer !== pc) return clearInterval(look);
-          if (video.paused) video.play().catch(() => {});
-          else if (video.readyState >= 2 && video.videoWidth > 2) ready();
-        }, 250);
-      };
+        px.onmessage = (e) => {
+          px.send("k"); // "got it": TouchDesigner never sends more than the page can take
+          if (!newest) requestAnimationFrame(paint);
+          newest = e.data;
+        };
+        px.onerror = px.onclose = () => fail("picture stopped");
+      }
     });
   }
 
@@ -232,6 +305,6 @@ window.GeometryLive = (() => {
       sound.on = on;
       fade(1.5);
     },
-    debug: () => ({ sound, peer }),
+    debug: () => ({ sound, pixels }),
   };
 })();
