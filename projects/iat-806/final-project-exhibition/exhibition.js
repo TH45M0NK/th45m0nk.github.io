@@ -313,11 +313,19 @@
         return ["CAMERA: OFF - MOVE THE MOUSE OR TOUCH THE SCREEN", false];
     }
   }
+  // a message that stays readable for a while, also when the camera has something to say
+  let messageUntil = 0;
+  function say(words, live, ms) {
+    setStatus(words, live);
+    messageUntil = performance.now() + ms;
+    setTimeout(refreshStatus, ms + 50);
+  }
+
   function refreshStatus() {
-    if (world.open) return; // the geometry world has its own words
+    camBtn.textContent = camera.stream ? "[ camera: on ]" : "[ camera: off ]";
+    if (world.open || performance.now() < messageUntil) return; // other words are on the screen
     const [words, live] = describeCamera();
     setStatus(words, live);
-    camBtn.textContent = camera.stream ? "[ camera: on ]" : "[ camera: off ]";
   }
 
   async function startCamera(keepRoom) {
@@ -668,11 +676,9 @@
     requestAnimationFrame(frame); // the pixels wake up again
     if (world.camera && !document.hidden) startCamera(true);
     else if (world.camera) wasOn = true;
+    messageUntil = 0;
     refreshStatus();
-    if (words) {
-      setStatus(words, false);
-      setTimeout(refreshStatus, 4000);
-    }
+    if (words) say(words, false, 4000);
   }
 
   // the frame counter now counts the pictures that arrive from TouchDesigner
@@ -686,7 +692,7 @@
     startBtn.classList.add("is-pressed");
     startBtn.disabled = true;
     window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
-    setStatus("LOADING YOUR GEOMETRY...", true);
+    say("LOADING YOUR GEOMETRY...", true, 21000);
     try {
       geoVideo.hidden = false;
       await window.GeometryLive.connect(geoVideo, () => leaveWorld("THE GEOMETRY WORLD HAS STOPPED"));
@@ -698,8 +704,7 @@
       geoVideo.requestVideoFrameCallback(countGeometry);
     } catch (error) {
       geoVideo.hidden = true;
-      setStatus("THE GEOMETRY WORLD ONLY OPENS AT THE EXHIBITION", false);
-      setTimeout(refreshStatus, 4000);
+      say("THE GEOMETRY WORLD ONLY OPENS AT THE EXHIBITION", false, 5000);
     } finally {
       startBtn.classList.remove("is-pressed");
       startBtn.disabled = false;

@@ -69,7 +69,7 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=2", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
       sound.master = ctx.createGain();
       sound.master.gain.value = 0;
