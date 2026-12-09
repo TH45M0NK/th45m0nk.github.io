@@ -28,17 +28,18 @@ async function setup() {
 function draw() {
   background(10);
 
-  if (segmentation) {
-    image(segmentation.mask, 0, 0, width, height);
-    image(video, 0, 0, width, height);
-  }
+  // BodyMask reads the new camera mask (once per detection, not once per ball)
+  BodyMask.update(segmentation ? segmentation.mask : null, width, height);
 
-  // read all the mask pixels once per frame (instead of once per ball)
-  if (segmentation) segmentation.mask.loadPixels();
+  if (segmentation) {
+    // the camera is shown like a mirror
+    BodyMask.drawMirrored(segmentation.mask, width, height);
+    BodyMask.drawMirrored(video, width, height);
+  }
 
   for (let ball of balls) {
     let howMuch = 1;
-    let active = segmentation ? ball.isOnBody(segmentation.mask) : false;
+    let active = segmentation ? ball.isOnBody() : false;
     ball.respond(active);
     ball.update(howMuch);
   }

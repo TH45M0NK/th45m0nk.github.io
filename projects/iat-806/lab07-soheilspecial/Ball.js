@@ -72,12 +72,10 @@ class Ball {
     this.rgba = this.origRGBA;
   }
 
-  isOnBody(mask) {
-    // mask.get() asks the image for ONE pixel, 3000 times a frame... super slow.
-    // so in draw() we call mask.loadPixels() once, and here we just read the list.
-    // every pixel is 4 numbers in a row: r, g, b, a
-    let i = (floor(this.y) * mask.width + floor(this.x)) * 4;
-    return mask.pixels[i + 3] < 128; // opaque = body
+  // is this ball on your body? BodyMask (../shared/body-mask.js) answers: it reads the camera mask
+  // like a mirror, with less flicker. call BodyMask.update() once per frame in draw() first.
+  isOnBody() {
+    return BodyMask.isBody(this.x, this.y);
   }
 
   show() {

@@ -63,7 +63,8 @@ function draw() {
   // to see the camera video.
   //image(video, 0, 0);
 
-  if (segmentation) segmentation.mask.loadPixels();
+  // BodyMask reads the new camera mask (mirrored, with less flicker)
+  BodyMask.update(segmentation ? segmentation.mask : null, width, height);
 
   if (segmentation && measureOutline()) {
     updateBalls();
@@ -89,12 +90,8 @@ function gotResults(result) {
 // a pixel that is not see-through (alpha 128 or more) is the background,
 // so a see-through pixel is your body.
 function isBody(x, y) {
-  let mask = segmentation.mask;
-  let mx = floor((x * mask.width) / width);
-  let my = floor((y * mask.height) / height);
-  if (mx < 0 || my < 0 || mx >= mask.width || my >= mask.height) return false;
-  let i = (my * mask.width + mx) * 4; // every pixel is 4 numbers: r, g, b, a
-  return mask.pixels[i + 3] < 128;
+  // BodyMask flips x like a mirror, and smooths the flicker (see ../shared/body-mask.js)
+  return BodyMask.isBody(x, y);
 }
 
 // look at the mask and find out how jagged the outline is.
