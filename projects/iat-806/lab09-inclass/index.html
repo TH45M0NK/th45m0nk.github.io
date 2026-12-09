@@ -33,9 +33,60 @@
         padding: 8px;
         box-sizing: border-box;
       }
-      pre {
-        padding: 12px;
-        white-space: pre-wrap;
+      label {
+        display: block;
+        margin-bottom: 4px;
+        color: var(--quiet, #888);
+      }
+      .two {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 12px;
+      }
+      .buttons {
+        display: flex;
+        gap: 12px;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      #status {
+        min-height: 1.4em;
+        color: var(--quiet, #888);
+      }
+      #log {
+        display: flex;
+        flex-direction: column;
+        gap: 12px;
+        margin: 16px 0;
+      }
+      .bubble {
+        max-width: 80%;
+        padding: 10px 14px;
+        border: 1px solid currentColor;
+        border-radius: 12px;
+      }
+      .bubble p {
+        margin: 4px 0 0;
+      }
+      .bubble strong {
+        font-size: 0.8em;
+        opacity: 0.7;
+      }
+      .bubble.a {
+        align-self: flex-start;
+      }
+      .bubble.b {
+        align-self: flex-end;
+        border-style: dashed;
+      }
+      .bubble.moderator {
+        align-self: center;
+        max-width: 90%;
+        border-style: dotted;
+      }
+      .bubble.thinking {
+        opacity: 0.5;
       }
     </style>
 
@@ -69,9 +120,9 @@
       <a class="back" href="../index.html">&larr; IAT 806</a>
 
       <h1>Lab 09 — AI Personality [in-class]</h1>
-      <p class="tagline">an AI with a personality · OpenRouter</p>
+      <p class="tagline">two AIs, two personalities, one subject · OpenRouter</p>
 
-      <p>Paste your own OpenRouter key, give the AI a personality, then ask it a question. The key stays in your browser and is not saved anywhere.</p>
+      <p>Paste your own OpenRouter key, pick a subject and give each debater a personality. Debater A argues for the subject, debater B argues against. Press start and they talk for a round (5 messages each). Then you can say something to both of them and they go another round, or you can reset everything. The key stays in your browser and is not saved anywhere.</p>
 
       <input
         id="key"
@@ -79,11 +130,32 @@
         placeholder="OpenRouter API key (sk-or-...)"
         autocomplete="new-password"
       />
-      <input id="emotion" placeholder="your AI's personality" />
-      <textarea id="question" rows="3" placeholder="Your prompt"></textarea>
-      <button id="send">Send</button>
+      <input id="topic" placeholder="the subject of the debate (for example: cats are better than dogs)" />
+      <div class="two">
+        <div>
+          <label for="personalityA">debater A (for)</label>
+          <input id="personalityA" placeholder="a personality, for example: a grumpy pirate" />
+        </div>
+        <div>
+          <label for="personalityB">debater B (against)</label>
+          <input id="personalityB" placeholder="a personality, for example: an overexcited poet" />
+        </div>
+      </div>
 
-      <pre id="output"></pre>
+      <div class="buttons">
+        <button id="start">start the debate</button>
+        <button id="stop" hidden>stop</button>
+        <button id="reset" hidden>reset</button>
+      </div>
+
+      <p id="status" aria-live="polite"></p>
+      <div id="log"></div>
+
+      <div id="feedback-panel" hidden>
+        <label for="feedback">your message to both debaters (you can leave it empty)</label>
+        <textarea id="feedback" rows="3" placeholder="for example: be more serious, or talk about the cost"></textarea>
+        <button id="next">next round</button>
+      </div>
     </main>
 
     <footer>
