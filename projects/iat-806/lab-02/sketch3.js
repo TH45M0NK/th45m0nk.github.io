@@ -2,8 +2,8 @@ let x = 512;
 let size = 52; // the ball keeps one size now, like a real football
 let circleX = 256;
 let circleY = 300;
-let speedx = 2.6;
-let speedy = 1.8;
+let speedx = 0; // the ball waits for your first push
+let speedy = 0;
 let radius = size / 2;
 
 // football physics
@@ -21,9 +21,10 @@ let darkRomaYellow = "#2D2204";
 
 // the goal, at the top of the pitch
 let goalW = 150; // width of the goal mouth
-let goalBackY = 62; // the back of the net (the pitch goes on behind it)
-let goalLineY = 136; // the goal line, between the two posts
-let goalLift = [10, -24]; // how the height of the goal is drawn: up and a little to the right
+let goalBackY = 20; // the back of the net, at the top of the pitch
+let goalLineY = 86; // the goal line, between the two posts
+let goalLift = [0, -17]; // the height of the goal, drawn from above: a short step up
+let goalZoom = 0.07; // seen from above, the top of the goal is a bit closer to us, so a bit bigger
 let postR = 5;
 let goalL;
 let goalR;
@@ -33,7 +34,10 @@ let score = 0;
 let scored = false; // a "flag": true while this goal is being celebrated, so it counts only once
 let goalTimer = 0; // frames left until the kick-off
 let netFlash = 0; // makes the net glow when someone scores
-let pushTimer = 0; // frames left in which the last push of the player still counts for a goal
+let curve = 0; // how much the ball is spinning sideways: it makes the ball's path curve
+let swipeX = 0; // how the mouse was moving just before a click
+let swipeY = 0;
+let swipeTime = -1000; // when the mouse moved last (in milliseconds)
 
 // the ball's rotation: 3x3 matrix, ball coordinates -> screen coordinates
 // (x = right, y = down, z = toward the viewer). It starts as the identity.
@@ -110,29 +114,26 @@ function draw() {
     if (d > 0 && d < radius + 8) {
       speedx = speedx + ((circleX - mouseX) / d) * 0.8;
       speedy = speedy + ((circleY - mouseY) / d) * 0.8;
-      pushTimer = 240;
       limitSpeed(14);
     }
   }
 
-  // the ball never lies still: a little wobble all the time,
-  // and now and then a random kick, so scoring is never easy
-  if (goalTimer === 0) {
-    speedx = speedx + random(-0.09, 0.09);
-    speedy = speedy + random(-0.09, 0.09);
-    if (random(1) < 0.012) {
-      let angle = random(TWO_PI);
-      let kick = random(1.5, 4);
-      speedx = speedx + cos(angle) * kick;
-      speedy = speedy + sin(angle) * kick;
-    }
-    limitSpeed(14);
+  // the ball curves when it has sideways spin: its direction turns a little every frame
+  let nowSpeed = sqrt(speedx * speedx + speedy * speedy);
+  if (abs(curve) > 0.0003 && nowSpeed > 0.2) {
+    let turnAngle = curve * constrain(nowSpeed / 6, 0, 1.5);
+    let c = cos(turnAngle);
+    let sn = sin(turnAngle);
+    let newx = speedx * c - speedy * sn;
+    let newy = speedx * sn + speedy * c;
+    speedx = newx;
+    speedy = newy;
   }
+  curve = curve * 0.99;
 
   let beforeY = circleY;
   circleX = circleX + speedx;
   circleY = circleY + speedy;
-  if (pushTimer > 0) pushTimer = pushTimer - 1;
 
   // the grass slows the ball down, and in the net it stops fast
   speedx = speedx * friction;
@@ -142,22 +143,32 @@ function draw() {
     speedx = speedx * 0.93;
     speedy = speedy * 0.93;
   }
+  // a ball that is almost still stops
+  if (abs(speedx) < 0.03 && abs(speedy) < 0.03) {
+    speedx = 0;
+    speedy = 0;
+    curve = 0;
+  }
 
   // the walls of the pitch (the pitch goes all the way to the top of the sketch)
   if (circleX > width - radius) {
     circleX = width - radius;
     speedx = speedx * -wallBounce;
+    curve = curve * 0.5;
   } else if (circleX < radius) {
     circleX = radius;
     speedx = speedx * -wallBounce;
+    curve = curve * 0.5;
   }
 
   if (circleY > height - radius) {
     circleY = height - radius;
     speedy = speedy * -wallBounce;
+    curve = curve * 0.5;
   } else if (circleY < radius) {
     circleY = radius;
     speedy = speedy * -wallBounce;
+    curve = curve * 0.5;
   }
 
   inNet = circleX > goalL && circleX < goalR && circleY > goalBackY && circleY < goalLineY;
@@ -186,9 +197,8 @@ function draw() {
   bounceOffWall(goalR, goalLineY, goalR, goalLineY, postR);
 
   // GOAL! the ball crossed the line between the posts. It counts once.
-  // The ball must cross the goal line through the mouth, and you must have pushed it
-  // in the last 4 seconds or so: a ball that wanders in by itself does not count.
-  if (!scored && pushTimer > 0 && beforeY >= goalLineY && circleY < goalLineY && circleX > goalL && circleX < goalR) {
+  // The ball must cross the goal line through the mouth.
+  if (!scored && beforeY >= goalLineY && circleY < goalLineY && circleX > goalL && circleX < goalR) {
     score = score + 1;
     scored = true;
     goalTimer = 100;
@@ -204,6 +214,7 @@ function draw() {
       circleY = centerY;
       speedx = 0;
       speedy = 0;
+      curve = 0;
     }
   }
   if (netFlash > 0) netFlash = netFlash - 1;
@@ -330,6 +341,15 @@ function buildBall() {
 // the ball rolls without slipping, so it turns around the axis
 // across its direction, by (distance / radius) every frame
 function rollBall() {
+  // sideways spin turns the ball flat on the screen (clockwise when curve is positive)
+  if (abs(curve) > 0.0003) {
+    let c = cos(curve * 3);
+    let s = sin(curve * 3);
+    let top = [c * spin[0] - s * spin[3], c * spin[1] - s * spin[4], c * spin[2] - s * spin[5]];
+    let middle = [s * spin[0] + c * spin[3], s * spin[1] + c * spin[4], s * spin[2] + c * spin[5]];
+    spin = [top[0], top[1], top[2], middle[0], middle[1], middle[2], spin[6], spin[7], spin[8]];
+  }
+
   let speed = sqrt(speedx * speedx + speedy * speedy);
   if (speed < 0.0001) return;
 
@@ -555,8 +575,8 @@ function drawPitch(centerX, centerY) {
   line(0, centerY, width, centerY);
   circle(centerX, centerY, 120);
   // the penalty area and the goal area, around the goal
-  rect(goalL - 60, goalBackY - 20, goalW + 120, goalLineY - goalBackY + 130);
-  rect(goalL - 18, goalBackY - 8, goalW + 36, goalLineY - goalBackY + 44);
+  rect(goalL - 60, -2, goalW + 120, goalLineY + 90);
+  rect(goalL - 18, -2, goalW + 36, goalLineY + 26);
   noStroke();
   fill(255, 255, 255, 70);
   circle(centerX, centerY, 6);
@@ -571,7 +591,9 @@ function goalQuad(p1, p2, p3, p4) {
 }
 
 function up(p, k) {
-  return [p[0] + goalLift[0] * k, p[1] + goalLift[1] * k];
+  // up = a step up the screen, and a bit wider (it is closer to the camera)
+  let middle = (goalL + goalR) / 2;
+  return [middle + (p[0] - middle) * (1 + goalZoom * k) + goalLift[0] * k, p[1] + goalLift[1] * k];
 }
 
 // the net lines inside a flat shape: from edge p1-p2 to edge p4-p3
@@ -623,9 +645,9 @@ function drawGoalBack() {
   strokeWeight(3);
   strokeCap(SQUARE);
   line(A[0], A[1], B[0], B[1]);
-  line(A[0], A[1], A[0] + goalLift[0], A[1] + goalLift[1]);
-  line(B[0], B[1], B[0] + goalLift[0], B[1] + goalLift[1]);
-  line(A[0] + goalLift[0], A[1] + goalLift[1], B[0] + goalLift[0], B[1] + goalLift[1]);
+  line(A[0], A[1], up(A, 1)[0], up(A, 1)[1]);
+  line(B[0], B[1], up(B, 1)[0], up(B, 1)[1]);
+  line(up(A, 1)[0], up(A, 1)[1], up(B, 1)[0], up(B, 1)[1]);
   line(A[0], A[1], D[0], D[1]);
   line(B[0], B[1], C[0], C[1]);
 }
@@ -703,12 +725,18 @@ function drawScore() {
 // controls
 // ====================================================
 
+// the mouse movement is remembered, so a click knows which way the mouse was swiping
+function mouseMoved() {
+  swipeX = swipeX * 0.4 + movedX * 0.6;
+  swipeY = swipeY * 0.4 + movedY * 0.6;
+  swipeTime = millis();
+}
+
 function mousePressed() {
   // only clicks on the sketch count, not on the rest of the page
   if (!mouseInside() || goalTimer > 0) return;
 
   // a click is a push: the ball goes away from where you click.
-  // half of the direction is random, so the ball never goes exactly where you want.
   let dx = circleX - mouseX;
   let dy = circleY - mouseY;
   let d = sqrt(dx * dx + dy * dy);
@@ -717,14 +745,42 @@ function mousePressed() {
     dy = random(-1, 1);
     d = sqrt(dx * dx + dy * dy) || 1;
   }
+  let awayx = dx / d;
+  let awayy = dy / d;
+  let dirx = awayx;
+  let diry = awayy;
+  let power = constrain(map(d, 0, 350, 11, 5), 5, 11); // the closer the click, the harder the push
+
+  // Hitting the ball like a foot: you click on the edge of the ball
+  // while the mouse is moving, like a swinging leg.
+  // The ball goes partly the way the mouse was swiping, and because you hit it
+  // off center it gets spin, so it curves like a real shot.
+  let swipeSpeed = sqrt(swipeX * swipeX + swipeY * swipeY);
+  let fresh = millis() - swipeTime < 150;
+  curve = 0;
+  if (d < radius * 1.4 && fresh && swipeSpeed > 2) {
+    let sx = swipeX / swipeSpeed;
+    let sy = swipeY / swipeSpeed;
+
+    dirx = 0.6 * awayx + 0.4 * sx;
+    diry = 0.6 * awayy + 0.4 * sy;
+
+    // where you hit the ball (from its center) and which way the foot moves:
+    // the turning force is positive when it turns the ball clockwise
+    let hitx = (mouseX - circleX) / radius;
+    let hity = (mouseY - circleY) / radius;
+    let turning = hitx * sy - hity * sx;
+    curve = constrain(turning, -1.2, 1.2) * constrain(swipeSpeed / 10, 0.4, 1.5) * 0.024;
+    power = power * (1 + constrain(swipeSpeed, 0, 30) / 60);
+  }
+
+  // 35% of the direction is random, so the ball never goes exactly where you want
   let randomAngle = random(TWO_PI);
-  let pushx = 0.5 * (dx / d) + 0.5 * cos(randomAngle);
-  let pushy = 0.5 * (dy / d) + 0.5 * sin(randomAngle);
+  let dirLen = sqrt(dirx * dirx + diry * diry) || 1; // the mixed direction made one unit long
+  let pushx = 0.65 * (dirx / dirLen) + 0.35 * cos(randomAngle);
+  let pushy = 0.65 * (diry / dirLen) + 0.35 * sin(randomAngle);
   let pushLen = sqrt(pushx * pushx + pushy * pushy) || 1;
 
-  // the closer the click, the harder the push
-  let power = constrain(map(d, 0, 350, 11, 5), 5, 11) * random(0.8, 1.2);
-  pushTimer = 240;
   speedx = speedx + (pushx / pushLen) * power;
   speedy = speedy + (pushy / pushLen) * power;
   limitSpeed(14);
