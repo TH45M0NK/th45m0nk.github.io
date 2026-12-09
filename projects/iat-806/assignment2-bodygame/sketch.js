@@ -55,11 +55,11 @@ function draw() {
   // to see the camera video.
   //image(video, 0, 0);
 
-  // read all the mask pixels once per frame (instead of once per ball)
-  if (segmentation) segmentation.mask.loadPixels();
+  // BodyMask reads the new camera mask (once per detection, not once per ball)
+  BodyMask.update(segmentation ? segmentation.mask : null, width, height);
 
   for (let ball of balls) {
-    let onBody = segmentation && ball.isOnBody(segmentation.mask);
+    let onBody = segmentation && ball.isOnBody();
     let onMouse = mouseIsPressed && ball.contains(mouseX, mouseY, brush);
 
     ball.respond(onBody || onMouse);

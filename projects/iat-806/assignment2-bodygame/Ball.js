@@ -72,15 +72,10 @@ class Ball {
     this.fillColor = this.origColor;
   }
 
-  // the mask is a picture: the pixels that are not see-through are the background,
-  // so a see-through pixel (alpha under 128) is a pixel of your body.
-  // we flip x like a mirror, so when you move your right hand it moves to the right on the screen.
-  // call mask.loadPixels() once per frame before using this (see draw in sketch.js).
-  isOnBody(mask) {
-    let mx = floor(((width - 1 - this.x) * mask.width) / width);
-    let my = floor((this.y * mask.height) / height);
-    let i = (my * mask.width + mx) * 4; // every pixel is 4 numbers in a row: r, g, b, a
-    return mask.pixels[i + 3] < 128;
+  // is this ball on your body? BodyMask (../shared/body-mask.js) answers: it reads the camera mask
+  // like a mirror, with less flicker. call BodyMask.update() once per frame in draw() first.
+  isOnBody() {
+    return BodyMask.isBody(this.x, this.y);
   }
 
   show() {

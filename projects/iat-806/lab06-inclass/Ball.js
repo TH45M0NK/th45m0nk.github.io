@@ -41,17 +41,10 @@ class Ball {
     this.rgba = this.originalRGBA;
   }
 
-  isOnBody(mask) {
-    // mask.get() asks the image for ONE pixel and is slow when you do it 1000 times a frame.
-    // so in draw() we call mask.loadPixels() once, and here we just read the list.
-    // every pixel is 4 numbers in a row: r, g, b, a
-    let px = Math.floor(this.x);
-    let py = Math.floor(this.y);
-    // outside the picture get() gave a transparent pixel, so it counted as body. same here.
-    if (px < 0 || py < 0 || px >= mask.width || py >= mask.height) return true;
-    // a mask drawn on a sharp (high density) screen has more pixels than its width x height. get() knew that.
-    let d = Math.sqrt(mask.pixels.length / (mask.width * mask.height * 4)) || 1;
-    return mask.pixels[(Math.floor(py * d) * Math.round(mask.width * d) + Math.floor(px * d)) * 4 + 3] < 128; // transparent = body
+  // is this ball on your body? BodyMask (../shared/body-mask.js) answers: it reads the camera mask
+  // like a mirror, with less flicker. call BodyMask.update() once per frame in draw() first.
+  isOnBody() {
+    return BodyMask.isBody(this.x, this.y);
   }
 
   containsPoint(pointx, pointy) {
