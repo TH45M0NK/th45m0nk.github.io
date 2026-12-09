@@ -82,8 +82,9 @@ class Ball {
     noStroke();
     if (this.isNode) {
       // a node: a bright dot with a soft glow around it
-      fill(240, 219, 25, 50);
-      circle(this.x, this.y, 36);
+      // the glow swells with sound (MicInput.level is 0 when the mic is off)
+      fill(240, 219, 25, 50 + MicInput.level * 60);
+      circle(this.x, this.y, 36 + MicInput.bass * 36);
       fill(240, 219, 25);
       circle(this.x, this.y, 12);
     } else {
