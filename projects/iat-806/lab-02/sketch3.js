@@ -33,6 +33,7 @@ let score = 0;
 let scored = false; // a "flag": true while this goal is being celebrated, so it counts only once
 let goalTimer = 0; // frames left until the kick-off
 let netFlash = 0; // makes the net glow when someone scores
+let pushTimer = 0; // frames left in which the last push of the player still counts for a goal
 
 // the ball's rotation: 3x3 matrix, ball coordinates -> screen coordinates
 // (x = right, y = down, z = toward the viewer). It starts as the identity.
@@ -109,6 +110,7 @@ function draw() {
     if (d > 0 && d < radius + 8) {
       speedx = speedx + ((circleX - mouseX) / d) * 0.8;
       speedy = speedy + ((circleY - mouseY) / d) * 0.8;
+      pushTimer = 240;
       limitSpeed(14);
     }
   }
@@ -127,8 +129,10 @@ function draw() {
     limitSpeed(14);
   }
 
+  let beforeY = circleY;
   circleX = circleX + speedx;
   circleY = circleY + speedy;
+  if (pushTimer > 0) pushTimer = pushTimer - 1;
 
   // the grass slows the ball down, and in the net it stops fast
   speedx = speedx * friction;
@@ -182,7 +186,9 @@ function draw() {
   bounceOffWall(goalR, goalLineY, goalR, goalLineY, postR);
 
   // GOAL! the ball crossed the line between the posts. It counts once.
-  if (!scored && circleY < goalLineY && circleX > goalL && circleX < goalR && circleY > goalBackY) {
+  // The ball must cross the goal line through the mouth, and you must have pushed it
+  // in the last 4 seconds or so: a ball that wanders in by itself does not count.
+  if (!scored && pushTimer > 0 && beforeY >= goalLineY && circleY < goalLineY && circleX > goalL && circleX < goalR) {
     score = score + 1;
     scored = true;
     goalTimer = 100;
@@ -718,6 +724,7 @@ function mousePressed() {
 
   // the closer the click, the harder the push
   let power = constrain(map(d, 0, 350, 11, 5), 5, 11) * random(0.8, 1.2);
+  pushTimer = 240;
   speedx = speedx + (pushx / pushLen) * power;
   speedy = speedy + (pushy / pushLen) * power;
   limitSpeed(14);
