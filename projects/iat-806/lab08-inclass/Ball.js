@@ -20,6 +20,10 @@ class Ball {
     this.origColor = fillColor;
     this.fillColor = fillColor;
     this.highlightColor = color(100, 100, 100, 50);
+    // the same colors as plain numbers (red, green, blue, alpha), for the graphics card
+    this.origRGBA = rgbaOf(fillColor);
+    this.highlightRGBA = rgbaOf(this.highlightColor);
+    this.rgba = this.origRGBA;
   }
 
   update(byHowMuch) {
@@ -51,22 +55,46 @@ class Ball {
 
   highlight() {
     this.fillColor = this.highlightColor;
+    this.rgba = this.highlightRGBA;
   }
 
   deHighlight() {
     this.fillColor = this.origColor;
+    this.rgba = this.origRGBA;
   }
 
   isOnBody(mask) {
-    let px = mask.get(floor(this.x), floor(this.y)); // [r, g, b, a]
-    return px[3] < 128; // opaque = body
+    // mask.get() asks the image for ONE pixel and is slow when you do it 3000 times a frame.
+    // so in draw() we call mask.loadPixels() once, and here we just read the list.
+    // every pixel is 4 numbers in a row: r, g, b, a
+    let px = Math.floor(this.x);
+    let py = Math.floor(this.y);
+    // outside the picture get() gave a transparent pixel, so it counted as body. same here.
+    if (px < 0 || py < 0 || px >= mask.width || py >= mask.height) return true;
+    return mask.pixels[(py * mask.width + px) * 4 + 3] < 128; // transparent = body
   }
 
   show() {
+    if (GpuDiscs.ready) {
+      // the graphics card draws it (all balls together, see sketch.js). no outline.
+      let c = this.rgba;
+      GpuDiscs.disc(this.x, this.y, this.r * 2, c[0], c[1], c[2], c[3], 0);
+      // text() never sets its own color, it uses the last fill. so the emojis need to know it too
+      lastFillAlpha = c[3] / 255;
+      return;
+    }
     fill(this.fillColor);
     noStroke();
     circle(this.x, this.y, this.r * 2);
   }
+}
+
+// the see-through-ness of the last ball that was drawn (0 to 1)
+let lastFillAlpha = 1;
+
+// a p5 color as plain numbers: [red, green, blue, alpha]
+function rgbaOf(c) {
+  return [red(c), green(c), blue(c), alpha(c)];
 }
 
 class BubblyBall extends Ball {
@@ -94,6 +122,12 @@ class flirtyBall extends Ball {
     }
   }
   show() {
+    if (GpuDiscs.ready && emojiSprite >= 0) {
+      // the emoji picture was made with text size 100 on a 128 wide picture, so 1.28 x the text size
+      let s = this.r * this.sizeMultiplier * 1.28;
+      GpuDiscs.sprite(emojiSprite, this.x, this.y, s, s, lastFillAlpha);
+      return;
+    }
     textSize(this.r * this.sizeMultiplier);
     textAlign(CENTER, CENTER);
     text(this.emojiText, this.x, this.y);

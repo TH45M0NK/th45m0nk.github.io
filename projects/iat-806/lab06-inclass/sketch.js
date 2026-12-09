@@ -10,6 +10,8 @@ let options = {
 async function setup() {
   const canvas = createCanvas(640, 480);
   canvas.parent("sketch-holder");
+  // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
+  GpuDiscs.init(width, height, pixelDensity());
   video = createCapture(VIDEO);
   video.size(640, 480);
   video.hide();
@@ -31,12 +33,16 @@ function draw() {
     image(video, 0, 0, width, height);
   }
 
+  // read all the mask pixels once per frame (instead of once per ball)
+  if (segmentation) segmentation.mask.loadPixels();
+
   for (let ball of balls) {
     let howMuch = 1;
     let active = segmentation ? ball.isOnBody(segmentation.mask) : false;
     ball.respond(active);
     ball.update(howMuch);
   }
+  GpuDiscs.flush(drawingContext); // paints every ball added above, in order
 }
 
 function mousePressed() {

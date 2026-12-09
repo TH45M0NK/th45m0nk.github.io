@@ -14,9 +14,20 @@ let options = {
   maskType: "person",
 };
 
+// the 😋 emoji, drawn ONCE as a picture and kept on the graphics card (its number, or -1)
+let emojiSprite = -1;
+
 async function setup() {
   const canvas = createCanvas(800, 600);
   canvas.parent("sketch-holder");
+  // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
+  GpuDiscs.init(width, height, pixelDensity());
+  let emojiPicture = createGraphics(128, 128);
+  emojiPicture.textSize(100);
+  emojiPicture.textAlign(CENTER, CENTER);
+  emojiPicture.text("😋", 64, 64);
+  emojiSprite = GpuDiscs.addSprite(emojiPicture);
+  emojiPicture.remove();
   for (let i = 0; i < numBalls; i++) {
     balls.push(createRandomBall());
   }
@@ -35,6 +46,9 @@ function draw() {
   background(32);
   // to see the camera video.
   //image(video, 0, 0);
+  // read all the mask pixels once per frame (instead of once per ball)
+  if (segmentation) segmentation.mask.loadPixels();
+
   for (let ball of balls) {
     let onBody = segmentation && ball.isOnBody(segmentation.mask);
 
@@ -44,6 +58,7 @@ function draw() {
 
     ball.update(1);
   }
+  GpuDiscs.flush(drawingContext); // paints every ball and emoji added above, in order
 }
 
 function createRandomBall() {

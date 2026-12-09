@@ -16,6 +16,8 @@ let options = {
 
 // the emojis, drawn ONCE as little pictures. drawing a picture is way faster than drawing text.
 let emojiPictures = {};
+// the same pictures, stored on the graphics card (a number for each emoji)
+let emojiSprites = {};
 
 // the colors of the balls: anything between these three
 // #004D26 (dark green), #00A4B2 (cyan) and #005999 (blue)
@@ -24,9 +26,12 @@ let ballColors;
 async function setup() {
   const canvas = createCanvas(800, 600);
   canvas.parent("sketch-holder");
+  // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
+  GpuDiscs.init(width, height, pixelDensity());
 
   emojiPictures["🤢"] = makeEmojiPicture("🤢");
   emojiPictures["🤮"] = makeEmojiPicture("🤮");
+  for (let emoji in emojiPictures) emojiSprites[emoji] = GpuDiscs.addSprite(emojiPictures[emoji]);
 
   ballColors = [color("#004D26"), color("#00A4B2"), color("#005999")];
 
@@ -61,6 +66,7 @@ function draw() {
 
     ball.update(1);
   }
+  GpuDiscs.flush(drawingContext); // paints every ball and emoji added above, in order
 }
 
 function createRandomBall() {

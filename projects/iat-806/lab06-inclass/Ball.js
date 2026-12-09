@@ -10,6 +10,10 @@ class Ball {
     this.r = r;
     this.maxR = maxR;
     this.highlightColor = color(255, 0, 0);
+    // the same colors as plain numbers (red, green, blue, alpha), for the graphics card
+    this.originalRGBA = rgbaOf(c);
+    this.highlightRGBA = rgbaOf(this.highlightColor);
+    this.rgba = this.originalRGBA;
     // TODO: if one of your methods needs a new attribute, create it here.
   }
 
@@ -29,15 +33,23 @@ class Ball {
 
   highlight() {
     this.color = this.highlightColor;
+    this.rgba = this.highlightRGBA;
   }
 
   undoHighlight() {
     this.color = this.originalcolor;
+    this.rgba = this.originalRGBA;
   }
 
   isOnBody(mask) {
-    let px = mask.get(floor(this.x), floor(this.y)); // [r, g, b, a]
-    return px[3] < 128; // transparent = body
+    // mask.get() asks the image for ONE pixel and is slow when you do it 1000 times a frame.
+    // so in draw() we call mask.loadPixels() once, and here we just read the list.
+    // every pixel is 4 numbers in a row: r, g, b, a
+    let px = Math.floor(this.x);
+    let py = Math.floor(this.y);
+    // outside the picture get() gave a transparent pixel, so it counted as body. same here.
+    if (px < 0 || py < 0 || px >= mask.width || py >= mask.height) return true;
+    return mask.pixels[(py * mask.width + px) * 4 + 3] < 128; // transparent = body
   }
 
   containsPoint(pointx, pointy) {
@@ -63,9 +75,21 @@ class Ball {
   }
 
   show() {
+    if (GpuDiscs.ready) {
+      // the graphics card draws it (all balls together, see sketch.js).
+      // the last 1 is the thin black outline p5 draws around every circle by default.
+      let c = this.rgba;
+      GpuDiscs.disc(this.x, this.y, this.r * 2, c[0], c[1], c[2], c[3], 1);
+      return;
+    }
     fill(this.color);
     circle(this.x, this.y, this.r * 2);
   }
+}
+
+// a p5 color as plain numbers: [red, green, blue, alpha]
+function rgbaOf(c) {
+  return [red(c), green(c), blue(c), alpha(c)];
 }
 
 function createRandomBall() {
