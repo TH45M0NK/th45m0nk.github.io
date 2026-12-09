@@ -21,7 +21,9 @@ let darkRomaYellow = "#2D2204";
 
 // the goal, at the top of the pitch
 let goalW = 150; // width of the goal mouth
-let goalLineY = 64; // the goal line - the net is behind it (above it)
+let goalBackY = 62; // the back of the net (the pitch goes on behind it)
+let goalLineY = 136; // the goal line, between the two posts
+let goalLift = [10, -24]; // how the height of the goal is drawn: up and a little to the right
 let postR = 5;
 let goalL;
 let goalR;
@@ -99,22 +101,30 @@ function draw() {
   rect(centerX, centerY, centerX, centerY);
 
   // ----------------------------------------------------
-  // the pitch lines and the goal (they are under the ball)
-  // ----------------------------------------------------
-  drawPitch(centerX, centerY);
-  drawGoal();
-
-  // ----------------------------------------------------
   // movements, football style
   // ----------------------------------------------------
-  // someone is holding the mouse down on the ball: push it like a foot
+  // someone is holding the mouse down on the ball: push it away like a foot
   if (mouseIsPressed && goalTimer === 0 && mouseInside()) {
     let d = dist(mouseX, mouseY, circleX, circleY);
     if (d > 0 && d < radius + 8) {
-      speedx = speedx + ((circleX - mouseX) / d) * 0.8 + (mouseX - pmouseX) * 0.25;
-      speedy = speedy + ((circleY - mouseY) / d) * 0.8 + (mouseY - pmouseY) * 0.25;
+      speedx = speedx + ((circleX - mouseX) / d) * 0.8;
+      speedy = speedy + ((circleY - mouseY) / d) * 0.8;
       limitSpeed(14);
     }
+  }
+
+  // the ball never lies still: a little wobble all the time,
+  // and now and then a random kick, so scoring is never easy
+  if (goalTimer === 0) {
+    speedx = speedx + random(-0.09, 0.09);
+    speedy = speedy + random(-0.09, 0.09);
+    if (random(1) < 0.012) {
+      let angle = random(TWO_PI);
+      let kick = random(1.5, 4);
+      speedx = speedx + cos(angle) * kick;
+      speedy = speedy + sin(angle) * kick;
+    }
+    limitSpeed(14);
   }
 
   circleX = circleX + speedx;
@@ -123,16 +133,13 @@ function draw() {
   // the grass slows the ball down, and in the net it stops fast
   speedx = speedx * friction;
   speedy = speedy * friction;
-  if (circleY < goalLineY) {
+  let inNet = circleX > goalL && circleX < goalR && circleY > goalBackY && circleY < goalLineY;
+  if (inNet) {
     speedx = speedx * 0.93;
     speedy = speedy * 0.93;
   }
-  if (abs(speedx) < 0.03 && abs(speedy) < 0.03) {
-    speedx = 0;
-    speedy = 0;
-  }
 
-  // the left, right and bottom walls
+  // the walls of the pitch (the pitch goes all the way to the top of the sketch)
   if (circleX > width - radius) {
     circleX = width - radius;
     speedx = speedx * -wallBounce;
@@ -144,22 +151,14 @@ function draw() {
   if (circleY > height - radius) {
     circleY = height - radius;
     speedy = speedy * -wallBounce;
+  } else if (circleY < radius) {
+    circleY = radius;
+    speedy = speedy * -wallBounce;
   }
 
-  // the end line: a wall everywhere except the goal mouth
-  if (circleX <= goalL || circleX >= goalR) {
-    if (circleY < goalLineY + radius) {
-      circleY = goalLineY + radius;
-      speedy = abs(speedy) * wallBounce;
-    }
-  }
-
-  // the goal posts are solid
-  bounceOffPost(goalL, goalLineY);
-  bounceOffPost(goalR, goalLineY);
-
-  // inside the net: the side nets and the back net hold the ball softly
-  if (circleY < goalLineY) {
+  inNet = circleX > goalL && circleX < goalR && circleY > goalBackY && circleY < goalLineY;
+  if (inNet) {
+    // inside the goal: the side nets and the back net hold the ball softly
     if (circleX < goalL + radius) {
       circleX = goalL + radius;
       speedx = abs(speedx) * 0.2;
@@ -167,14 +166,23 @@ function draw() {
       circleX = goalR - radius;
       speedx = -abs(speedx) * 0.2;
     }
-    if (circleY < radius) {
-      circleY = radius;
+    if (circleY < goalBackY + radius) {
+      circleY = goalBackY + radius;
       speedy = abs(speedy) * 0.2;
     }
+  } else {
+    // outside the goal: its back and its sides are solid, the ball can go around it
+    bounceOffWall(goalL, goalBackY, goalR, goalBackY);
+    bounceOffWall(goalL, goalBackY, goalL, goalLineY);
+    bounceOffWall(goalR, goalBackY, goalR, goalLineY);
   }
 
+  // the goal posts are solid
+  bounceOffWall(goalL, goalLineY, goalL, goalLineY, postR);
+  bounceOffWall(goalR, goalLineY, goalR, goalLineY, postR);
+
   // GOAL! the ball crossed the line between the posts. It counts once.
-  if (!scored && circleY < goalLineY && circleX > goalL && circleX < goalR) {
+  if (!scored && circleY < goalLineY && circleX > goalL && circleX < goalR && circleY > goalBackY) {
     score = score + 1;
     scored = true;
     goalTimer = 100;
@@ -223,9 +231,19 @@ function draw() {
   }
 
   // ----------------------------------------------------
-  // draw the ball: the base, the patches, the AS Roma logo on two sides
+  // draw the pitch, the goal and the ball (the AS Roma logo on two sides)
   // ----------------------------------------------------
-  drawBall(circleX, circleY, ballColor, borderColor);
+  drawPitch(centerX, centerY);
+  if (circleY < goalBackY) {
+    // the ball is behind the goal, so the goal is in front of it
+    drawBall(circleX, circleY, ballColor, borderColor);
+    drawGoalBack();
+    drawGoalFront();
+  } else {
+    drawGoalBack();
+    drawBall(circleX, circleY, ballColor, borderColor);
+    drawGoalFront();
+  }
 
   // ----------------------------------------------------
   // the score counter
@@ -491,21 +509,31 @@ function limitSpeed(maxSpeed) {
   }
 }
 
-// the ball hits a post like a football: it bounces away
-function bounceOffPost(postX, postY) {
-  let dx = circleX - postX;
-  let dy = circleY - postY;
+// the ball hits a wall (a line from x1,y1 to x2,y2) or a post (a line that is
+// only a point, with its own thickness) and bounces away, like a football
+function bounceOffWall(x1, y1, x2, y2, thick) {
+  let t = thick || 0;
+  // the closest point of the wall to the ball
+  let wx = x2 - x1;
+  let wy = y2 - y1;
+  let len2 = wx * wx + wy * wy;
+  let along = len2 === 0 ? 0 : constrain(((circleX - x1) * wx + (circleY - y1) * wy) / len2, 0, 1);
+  let px = x1 + wx * along;
+  let py = y1 + wy * along;
+
+  let dx = circleX - px;
+  let dy = circleY - py;
   let d = sqrt(dx * dx + dy * dy);
-  let reach = radius + postR;
+  let reach = radius + t;
   if (d > 0 && d < reach) {
     let nx = dx / d;
     let ny = dy / d;
-    circleX = postX + nx * reach;
-    circleY = postY + ny * reach;
-    let along = speedx * nx + speedy * ny;
-    if (along < 0) {
-      speedx = speedx - (1 + postBounce) * along * nx;
-      speedy = speedy - (1 + postBounce) * along * ny;
+    circleX = px + nx * reach;
+    circleY = py + ny * reach;
+    let into = speedx * nx + speedy * ny;
+    if (into < 0) {
+      speedx = speedx - (1 + postBounce) * into * nx;
+      speedy = speedy - (1 + postBounce) * into * ny;
     }
   }
 }
@@ -520,32 +548,113 @@ function drawPitch(centerX, centerY) {
   strokeWeight(2);
   line(0, centerY, width, centerY);
   circle(centerX, centerY, 120);
-  // the penalty area and the goal area
-  rect(goalL - 60, -2, goalW + 120, goalLineY + 100);
-  rect(goalL - 18, -2, goalW + 36, goalLineY + 28);
+  // the penalty area and the goal area, around the goal
+  rect(goalL - 60, goalBackY - 20, goalW + 120, goalLineY - goalBackY + 130);
+  rect(goalL - 18, goalBackY - 8, goalW + 36, goalLineY - goalBackY + 44);
   noStroke();
   fill(255, 255, 255, 70);
   circle(centerX, centerY, 6);
 }
 
-function drawGoal() {
-  // the net: it glows when someone scores
-  let glow = map(netFlash, 0, 100, 0, 1);
-  noStroke();
-  fill(255, 255, 255, 22 + 60 * glow);
-  rect(goalL, 0, goalW, goalLineY);
-  stroke(255, 255, 255, 80 + 150 * glow);
-  strokeWeight(1);
-  for (let gx = goalL; gx <= goalR; gx = gx + 10) line(gx, 0, gx, goalLineY);
-  for (let gy = 0; gy <= goalLineY; gy = gy + 10) line(goalL, gy, goalR, gy);
+// the goal is drawn from above, like an isometric box: the floor of the net
+// is flat on the pitch and its height goes up (and a little to the right)
 
-  // the frame: two sides and the back, and a post on each side of the goal mouth
+// a flat shape from 4 points, moved up by "lift" times the height of the goal
+function goalQuad(p1, p2, p3, p4) {
+  quad(p1[0], p1[1], p2[0], p2[1], p3[0], p3[1], p4[0], p4[1]);
+}
+
+function up(p, k) {
+  return [p[0] + goalLift[0] * k, p[1] + goalLift[1] * k];
+}
+
+// the net lines inside a flat shape: from edge p1-p2 to edge p4-p3
+function netLines(p1, p2, p3, p4, steps) {
+  for (let i = 0; i <= steps; i++) {
+    let k = i / steps;
+    line(
+      lerp(p1[0], p2[0], k), lerp(p1[1], p2[1], k),
+      lerp(p4[0], p3[0], k), lerp(p4[1], p3[1], k),
+    );
+    line(
+      lerp(p1[0], p4[0], k), lerp(p1[1], p4[1], k),
+      lerp(p2[0], p3[0], k), lerp(p2[1], p3[1], k),
+    );
+  }
+}
+
+// the back of the goal: the floor, the back net and the side nets
+function drawGoalBack() {
+  let glow = map(netFlash, 0, 100, 0, 1);
+  let A = [goalL, goalBackY];
+  let B = [goalR, goalBackY];
+  let C = [goalR, goalLineY];
+  let D = [goalL, goalLineY];
+
+  // shadow of the goal on the grass
+  noStroke();
+  fill(0, 0, 0, 70);
+  goalQuad(A, B, [C[0] + 6, C[1] + 6], [D[0] + 6, D[1] + 6]);
+
+  // floor of the net
+  fill(255, 255, 255, 14 + 40 * glow);
+  goalQuad(A, B, C, D);
+
+  // back net and the two side nets (standing up from the floor)
+  fill(255, 255, 255, 24 + 60 * glow);
+  goalQuad(A, B, up(B, 1), up(A, 1));
+  goalQuad(A, D, up(D, 1), up(A, 1));
+  goalQuad(B, C, up(C, 1), up(B, 1));
+
+  stroke(255, 255, 255, 70 + 150 * glow);
+  strokeWeight(1);
+  netLines(A, B, up(B, 1), up(A, 1), 10);
+  netLines(A, D, up(D, 1), up(A, 1), 6);
+  netLines(B, C, up(C, 1), up(B, 1), 6);
+
+  // the frame at the back: the bars on the grass, the two back posts and the bars on top
   stroke(245);
-  strokeWeight(4);
+  strokeWeight(3);
   strokeCap(SQUARE);
-  line(goalL, goalLineY, goalL, 0);
-  line(goalL, 0, goalR, 0);
-  line(goalR, 0, goalR, goalLineY);
+  line(A[0], A[1], B[0], B[1]);
+  line(A[0], A[1], A[0] + goalLift[0], A[1] + goalLift[1]);
+  line(B[0], B[1], B[0] + goalLift[0], B[1] + goalLift[1]);
+  line(A[0] + goalLift[0], A[1] + goalLift[1], B[0] + goalLift[0], B[1] + goalLift[1]);
+  line(A[0], A[1], D[0], D[1]);
+  line(B[0], B[1], C[0], C[1]);
+}
+
+// the front of the goal: the two posts, the crossbar and the net on the roof.
+// the ball can be seen through the roof net.
+function drawGoalFront() {
+  let glow = map(netFlash, 0, 100, 0, 1);
+  let A = [goalL, goalBackY];
+  let B = [goalR, goalBackY];
+  let C = [goalR, goalLineY];
+  let D = [goalL, goalLineY];
+
+  // roof net
+  noStroke();
+  fill(255, 255, 255, 18 + 50 * glow);
+  goalQuad(up(A, 1), up(B, 1), up(C, 1), up(D, 1));
+  stroke(255, 255, 255, 60 + 150 * glow);
+  strokeWeight(1);
+  netLines(up(A, 1), up(B, 1), up(C, 1), up(D, 1), 10);
+
+  // the side bars on top and the crossbar
+  stroke(245);
+  strokeWeight(3);
+  strokeCap(SQUARE);
+  line(up(A, 1)[0], up(A, 1)[1], up(D, 1)[0], up(D, 1)[1]);
+  line(up(B, 1)[0], up(B, 1)[1], up(C, 1)[0], up(C, 1)[1]);
+  strokeWeight(4);
+  line(up(D, 1)[0], up(D, 1)[1], up(C, 1)[0], up(C, 1)[1]);
+
+  // the two front posts, standing up from the grass
+  line(D[0], D[1], up(D, 1)[0], up(D, 1)[1]);
+  line(C[0], C[1], up(C, 1)[0], up(C, 1)[1]);
+
+  // the feet of the posts
   noStroke();
   fill(0, 0, 0, 90);
   circle(goalL + 2, goalLineY + 3, postR * 2);
@@ -592,27 +701,26 @@ function mousePressed() {
   // only clicks on the sketch count, not on the rest of the page
   if (!mouseInside() || goalTimer > 0) return;
 
-  let d = dist(mouseX, mouseY, circleX, circleY);
-  if (d < radius + 8) {
-    // you clicked the ball: poke it away from the mouse
-    let dx = circleX - mouseX;
-    let dy = circleY - mouseY;
-    if (d < 0.5) {
-      dx = random(-1, 1);
-      dy = random(-1, 1);
-      d = sqrt(dx * dx + dy * dy) || 1;
-    }
-    speedx = (dx / d) * 6;
-    speedy = (dy / d) * 6;
-  } else {
-    // you clicked somewhere else: shoot the ball toward that point.
-    // the farther the click, the harder the shot.
-    let dx = mouseX - circleX;
-    let dy = mouseY - circleY;
-    let power = constrain(d * 0.05, 5, 13);
-    speedx = (dx / d) * power;
-    speedy = (dy / d) * power;
+  // a click is a push: the ball goes away from where you click.
+  // half of the direction is random, so the ball never goes exactly where you want.
+  let dx = circleX - mouseX;
+  let dy = circleY - mouseY;
+  let d = sqrt(dx * dx + dy * dy);
+  if (d < 0.5) {
+    dx = random(-1, 1);
+    dy = random(-1, 1);
+    d = sqrt(dx * dx + dy * dy) || 1;
   }
+  let randomAngle = random(TWO_PI);
+  let pushx = 0.5 * (dx / d) + 0.5 * cos(randomAngle);
+  let pushy = 0.5 * (dy / d) + 0.5 * sin(randomAngle);
+  let pushLen = sqrt(pushx * pushx + pushy * pushy) || 1;
+
+  // the closer the click, the harder the push
+  let power = constrain(map(d, 0, 350, 11, 5), 5, 11) * random(0.8, 1.2);
+  speedx = speedx + (pushx / pushLen) * power;
+  speedy = speedy + (pushy / pushLen) * power;
+  limitSpeed(14);
 }
 
 function keyPressed() {
