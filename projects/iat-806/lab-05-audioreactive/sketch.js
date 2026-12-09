@@ -76,6 +76,8 @@ function setup() {
   createCanvas(512, 512);
   background(16);
   noStroke();
+  // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
+  GpuDiscs.init(width, height, pixelDensity());
 
   attractX = width / 2;
   attractY = height / 2;
@@ -139,6 +141,7 @@ function draw() {
   for (let ball of balls) {
     ball.change(random(1, 4));
   }
+  GpuDiscs.flush(drawingContext); // paints every ball added above, in order
 
   // Optional: watch actual fps in the console, basically free to leave on
   if (frameCount % 30 === 0) console.log(Math.round(frameRate()) + " fps");
@@ -332,6 +335,20 @@ class Ball {
   }
 
   show() {
+    if (GpuDiscs.ready) {
+      // the same color as below, then the ball twice: normal size and ballScale bigger
+      let r = this.cr;
+      let g = this.cg;
+      let b = this.cb;
+      if (this.glow > 0.01) {
+        r = this.cr + (rippleR - this.cr) * this.glow;
+        g = this.cg + (rippleG - this.cg) * this.glow;
+        b = this.cb + (rippleB - this.cb) * this.glow;
+      }
+      GpuDiscs.disc(this.x, this.y, this.r, r, g, b, 255, 0);
+      GpuDiscs.disc(this.x, this.y, this.r * ballScale, r, g, b, 255, 0);
+      return;
+    }
     if (this.glow > 0.01) {
       // Blend from the ball's original color toward the ripple yellow.
       // glow is 1 when the wave hits and fades to 0, so the ball

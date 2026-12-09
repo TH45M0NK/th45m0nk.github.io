@@ -56,6 +56,8 @@ async function setup() {
   createCanvas(512, 512);
   background(16);
   noStroke();
+  // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
+  GpuDiscs.init(width, height, pixelDensity());
 
   attractX = width / 2;
   attractY = height / 2;
@@ -107,6 +109,7 @@ function draw() {
   for (let ball of balls) {
     ball.change(random(1, 4));
   }
+  GpuDiscs.flush(drawingContext); // paints every ball added above, before the ripple rings go on top
 
   // --- Audio-reactive additions ---
   detectBeat();
@@ -267,6 +270,10 @@ class Ball {
   }
 
   show() {
+    if (GpuDiscs.ready) {
+      GpuDiscs.disc(this.x, this.y, this.r, this.cr, this.cg, this.cb, 255, 0);
+      return;
+    }
     fill(this.cr, this.cg, this.cb);
     circle(this.x, this.y, this.r);
   }

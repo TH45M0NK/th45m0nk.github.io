@@ -24,6 +24,10 @@ class Ball {
     this.origColor = fillColor;
     this.fillColor = fillColor;
     this.highlightColor = color(100, 100, 100, 50);
+    // the same colors as plain numbers (red, green, blue, alpha), for the graphics card
+    this.origRGBA = rgbaOf(fillColor);
+    this.highlightRGBA = rgbaOf(this.highlightColor);
+    this.rgba = this.origRGBA;
   }
 
   update(byHowMuch) {
@@ -60,10 +64,12 @@ class Ball {
 
   highlight() {
     this.fillColor = this.highlightColor;
+    this.rgba = this.highlightRGBA;
   }
 
   deHighlight() {
     this.fillColor = this.origColor;
+    this.rgba = this.origRGBA;
   }
 
   isOnBody(mask) {
@@ -75,10 +81,21 @@ class Ball {
   }
 
   show() {
+    if (GpuDiscs.ready) {
+      // the graphics card draws it (all balls together, see sketch.js). no outline.
+      let c = this.rgba;
+      GpuDiscs.disc(this.x, this.y, this.r * 2, c[0], c[1], c[2], c[3], 0);
+      return;
+    }
     fill(this.fillColor);
     noStroke();
     circle(this.x, this.y, this.r * 2);
   }
+}
+
+// a p5 color as plain numbers: [red, green, blue, alpha]
+function rgbaOf(c) {
+  return [red(c), green(c), blue(c), alpha(c)];
 }
 
 class BubblyBall extends Ball {
@@ -143,6 +160,11 @@ class flirtyBall extends Ball {
     // drawing the emoji as text is SLOW (the font draws it again every time),
     // so we use the pictures we made once in setup() (see emojiPictures in sketch.js)
     let s = this.r * this.sizeMultiplier;
+    if (GpuDiscs.ready && emojiSprites[this.emojiText] >= 0) {
+      // same picture, drawn by the graphics card in the same order as the circles
+      GpuDiscs.sprite(emojiSprites[this.emojiText], this.x, this.y + this.jumpY, s, s, 1);
+      return;
+    }
     imageMode(CENTER);
     image(emojiPictures[this.emojiText], this.x, this.y + this.jumpY, s, s);
   }
