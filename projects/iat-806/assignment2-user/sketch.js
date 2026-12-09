@@ -43,6 +43,10 @@ let buttonX = 708;
 let buttonY = 18;
 let buttonW = 72;
 let buttonH = 28;
+// the save button (it is also the S key): freezes your geometry into a poster and saves it as a picture
+let saveX = 624;
+let saveRequested = false;
+let flashFrames = 0; // the white flash when the poster is taken
 
 async function setup() {
   const canvas = createCanvas(800, 600);
@@ -96,7 +100,15 @@ function draw() {
   PixelScreen.end(millis());
 
   showWords();
+
+  // the poster is taken here: the picture with the words, but before the buttons and the flash
+  if (saveRequested) {
+    saveRequested = false;
+    savePoster();
+  }
+
   showButton();
+  showFlash();
 }
 
 function gotResults(result) {
@@ -272,12 +284,77 @@ function showButton() {
   strokeWeight(1);
   fill(0, 200);
   rect(buttonX, buttonY, buttonW, buttonH, 14);
+  rect(saveX, buttonY, buttonW, buttonH, 14);
   noStroke();
   fill(255);
   textFont("VT323");
   textSize(18);
   textAlign(CENTER, CENTER);
   text("RESET", buttonX + buttonW / 2, buttonY + buttonH / 2);
+  text("SAVE [S]", saveX + buttonW / 2, buttonY + buttonH / 2);
+}
+
+// ---------------------------------------------------------------
+// the poster: your geometry frozen, with its name and your score
+// ---------------------------------------------------------------
+
+// the save button and the S key ask for a poster. we make it in draw(), when the picture is finished.
+function requestPoster() {
+  if (balls.length === 0) return; // there is nothing to freeze when nobody is there
+  saveRequested = true;
+}
+
+function savePoster() {
+  let bar = 64; // the strip with the words under the picture
+  let poster = document.createElement("canvas");
+  poster.width = width;
+  poster.height = height + bar;
+  let c = poster.getContext("2d");
+  c.fillStyle = "#000";
+  c.fillRect(0, 0, poster.width, poster.height);
+  // the picture of the sketch (drawImage also works when the canvas has a pixel density of 2)
+  c.drawImage(drawingContext.canvas, 0, 0, width, height);
+  c.strokeStyle = "rgba(255, 255, 255, 0.5)";
+  c.lineWidth = 2;
+  c.strokeRect(1, 1, width - 2, height - 2);
+
+  let d = new Date();
+  let two = (n) => String(n).padStart(2, "0");
+  c.fillStyle = "#fff";
+  c.font = "26px VT323, monospace";
+  c.textBaseline = "alphabetic";
+  c.textAlign = "left";
+  c.fillText("GEOMETRY WEAVER", 20, height + 28);
+  c.fillStyle = "rgba(255, 255, 255, 0.7)";
+  c.font = "22px VT323, monospace";
+  c.fillText(currentLevel().name.toUpperCase() + "  " + balls.length + " CORNERS  \u00B7  SCORE " + nf(score, 5), 20, height + 52);
+  c.textAlign = "right";
+  c.fillText(d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + "  " + two(d.getHours()) + ":" + two(d.getMinutes()), width - 20, height + 52);
+
+  poster.toBlob((blob) => {
+    if (!blob) return;
+    let link = document.createElement("a");
+    link.download = "my-geometry-" + d.getFullYear() + two(d.getMonth() + 1) + two(d.getDate()) + "-" + two(d.getHours()) + two(d.getMinutes()) + two(d.getSeconds()) + ".png";
+    link.href = URL.createObjectURL(blob);
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 5000);
+  }, "image/png");
+
+  // the screen answers with a flash and a big glitch, so you see that the picture was taken
+  flashFrames = 8;
+  PixelScreen.glitch(1);
+}
+
+function showFlash() {
+  if (flashFrames <= 0) return;
+  noStroke();
+  fill(255, (flashFrames / 8) * 200);
+  rect(0, 0, width, height);
+  flashFrames--;
+}
+
+function keyPressed() {
+  if (key === "s" || key === "S") requestPoster();
 }
 
 function mousePressed() {
@@ -290,5 +367,13 @@ function mousePressed() {
     score = 0;
     found = [];
     jagged = 0;
+  }
+  if (
+    mouseX > saveX &&
+    mouseX < saveX + buttonW &&
+    mouseY > buttonY &&
+    mouseY < buttonY + buttonH
+  ) {
+    requestPoster();
   }
 }
