@@ -9,6 +9,7 @@ const PianoNotes = {
   ctx: null,
   out: null, // everything goes through here (a gentle limiter, then the speakers)
   muted: false,
+  keyTime: {}, // when each key last played, so one key never repeats faster than once a second
   played: [], // the last notes that played (just for checking)
   nextSlot: 0, // notes that start together are spread out a little, so they ring as a chord, not a thud
 
@@ -48,9 +49,11 @@ const PianoNotes = {
   play(midi, volume = 1) {
     if (!this.ready() || this.muted) return false;
     let t0 = this.ctx.currentTime;
+    if (t0 - (this.keyTime[midi] || -9) < 1) return false;
     let now = max(t0, this.nextSlot);
     if (now - t0 > 0.35) return false; // too many at once: skip this one
     this.nextSlot = now + 0.045;
+    this.keyTime[midi] = t0;
 
     let f = this.frequency(midi);
     let ring = constrain(3.6 - (midi - 21) * 0.03, 0.8, 3.4); // low keys ring longer

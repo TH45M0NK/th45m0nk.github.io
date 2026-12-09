@@ -33,6 +33,7 @@ class Ball {
     this.note = null;
     this.flash = 0; // 1 when the note has just played, then fades to 0
     this.justWoke = false;
+    this.lastPlayed = -99999; // when this ball last played its note (ms)
     // every ball has its own spot in the noise, so they don't all breathe together
     this.noiseSeed = random(1000);
   }
@@ -40,9 +41,13 @@ class Ball {
   // the ball became a node: pick the piano key from where it stands and play it
   wake() {
     this.note = PianoNotes.keyAt(this.x, width);
-    this.justWoke = true;
-    this.flash = 1;
-    PianoNotes.play(this.note);
+    // a ball that flickers on and off at the edge of your body does not play over and over
+    if (millis() - this.lastPlayed > 1500) {
+      this.justWoke = true;
+      this.flash = 1;
+      this.lastPlayed = millis();
+      PianoNotes.play(this.note);
+    }
   }
 
   update(byHowMuch) {
