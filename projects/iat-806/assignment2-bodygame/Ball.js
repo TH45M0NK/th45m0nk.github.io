@@ -29,8 +29,20 @@ class Ball {
     this.active = false;
     // true when the ball was picked to be a corner of the geometry
     this.isNode = false;
+    // the piano key (a MIDI number, 21 to 108) this ball plays while it is a node
+    this.note = null;
+    this.flash = 0; // 1 when the note has just played, then fades to 0
+    this.justWoke = false;
     // every ball has its own spot in the noise, so they don't all breathe together
     this.noiseSeed = random(1000);
+  }
+
+  // the ball became a node: pick the piano key from where it stands and play it
+  wake() {
+    this.note = PianoNotes.keyAt(this.x, width);
+    this.justWoke = true;
+    this.flash = 1;
+    PianoNotes.play(this.note);
   }
 
   update(byHowMuch) {
@@ -82,11 +94,19 @@ class Ball {
     noStroke();
     if (this.isNode) {
       // a node: a bright dot with a soft glow around it
-      // the glow swells with sound (MicInput.level is 0 when the mic is off)
-      fill(240, 219, 25, 50 + MicInput.level * 60);
-      circle(this.x, this.y, 36 + MicInput.bass * 36);
+      // the glow swells when its note plays, and the note's name sits next to it
+      this.flash = max(0, this.flash - deltaTime / 600);
+      fill(240, 219, 25, 50 + this.flash * 90);
+      circle(this.x, this.y, 36 + this.flash * 40);
       fill(240, 219, 25);
       circle(this.x, this.y, 12);
+      if (this.note !== null) {
+        fill(253, 253, 251, 150 + this.flash * 100);
+        textFont("VT323");
+        textSize(16);
+        textAlign(LEFT, CENTER);
+        text(PianoNotes.name(this.note), this.x + 12, this.y - 12);
+      }
     } else {
       fill(this.fillColor);
       circle(this.x, this.y, this.r * 2);

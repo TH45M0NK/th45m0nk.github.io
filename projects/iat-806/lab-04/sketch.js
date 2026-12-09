@@ -12,12 +12,12 @@ let maxMultiplier = 4;
 let speed = [];
 let colorOffset = [];
 
-// the mouse traces the background color: it leaves drops of the color that is under it,
-// and they keep that color while the background moves on, then fade away
-let stamps = []; // each one: x, y, which palette color, and how much life it has left
+// the mouse leaves a trace of the background color: every cell the mouse passes over keeps
+// the color it had at that moment (it stops cycling), then fades back into the moving colors
+let held = []; // per cell: which palette color it keeps, and how much of it is left (1 to 0)
 let mouseOver = false; // is the mouse on the sketch?
-const TRACE_SECONDS = 2.4;
-const MAX_STAMPS = 600;
+const HOLD_SECONDS = 1.2; // how long the color stays fully the same
+const FADE_SECONDS = 2.2; // how long it then takes to melt back
 
 const colorPalette = ["#9c4a4a", "#c9a227", "#e8e2d0", "#3a3530"];
 
@@ -61,11 +61,13 @@ function regenerateGrid() {
 
   speed = [];
   colorOffset = [];
-  stamps = [];
+  held = [];
   for (let i = 0; i < cols; i++) {
     speed[i] = [];
     colorOffset[i] = [];
+    held[i] = [];
     for (let j = 0; j < rows; j++) {
+      held[i][j] = null;
       speed[i][j] = random(8, 20);
       colorOffset[i][j] = floor(random(colorPalette.length));
     }
@@ -104,30 +106,20 @@ function draw() {
   // time since the last frame, in seconds (capped)
   let dt = min(deltaTime, 50) / 1000;
 
-  // the mouse drops a little of the color that is under it, along its whole path
+  // every cell the mouse passes over (along the whole path) keeps the color it shows right now
   let moved = dist(pmouseX, pmouseY, mouseX, mouseY);
-  if (mouseOver && moved > 0.5) {
-    let steps = max(1, ceil(moved / 5));
+  if (mouseOver) {
+    let steps = max(1, ceil(moved / 4));
     for (let n = 1; n <= steps; n++) {
-      let tx = lerp(pmouseX, mouseX, n / steps);
-      let ty = lerp(pmouseY, mouseY, n / steps);
-      let ci = floor(tx / colWidth);
-      let cj = floor(ty / rowHeight);
-      if (ci >= 0 && ci < cols && cj >= 0 && cj < rows) {
-        stamps.push({ x: tx, y: ty, c: cellColorIndex(ci, cj, mouseCol, mouseRow), life: 1 });
+      let ci = floor(lerp(pmouseX, mouseX, n / steps) / colWidth);
+      let cj = floor(lerp(pmouseY, mouseY, n / steps) / rowHeight);
+      if (ci < 0 || ci >= cols || cj < 0 || cj >= rows) continue;
+      if (held[ci][cj] && held[ci][cj].age < 0.15) {
+        held[ci][cj].age = 0; // still under the mouse: keep it, same color
+      } else {
+        held[ci][cj] = { c: cellColorIndex(ci, cj, mouseCol, mouseRow), age: 0 };
       }
     }
-    if (stamps.length > MAX_STAMPS) stamps.splice(0, stamps.length - MAX_STAMPS);
-  }
-
-  // they fade, and each waits for the cell it is in
-  let drops = {};
-  for (let st of stamps) st.life -= dt / TRACE_SECONDS;
-  stamps = stamps.filter((st) => st.life > 0);
-  for (let st of stamps) {
-    let key = floor(st.x / colWidth) * rows + floor(st.y / rowHeight);
-    if (!drops[key]) drops[key] = [];
-    drops[key].push(st);
   }
 
   for (let i = 0; i < cols; i++) {
@@ -150,9 +142,19 @@ function draw() {
       fill(colorPalette[colorIndex]);
       rect(i * colWidth, j * rowHeight, colWidth, rowHeight);
 
-      // the drops of color the mouse left in this cell, kept inside the cell
-      if (drops[i * rows + j]) {
-        drawDrops(drops[i * rows + j], i * colWidth, j * rowHeight, colWidth, rowHeight);
+      // the trace: the cell keeps its old color for a moment, then melts back into the live one
+      let h = held[i][j];
+      if (h) {
+        if (!(mouseOver && i === mouseCol && j === mouseRow)) h.age += dt;
+        let left = h.age < HOLD_SECONDS ? 1 : 1 - (h.age - HOLD_SECONDS) / FADE_SECONDS;
+        if (left <= 0) {
+          held[i][j] = null;
+        } else {
+          drawingContext.globalAlpha = left;
+          fill(colorPalette[h.c]);
+          rect(i * colWidth, j * rowHeight, colWidth, rowHeight);
+          drawingContext.globalAlpha = 1;
+        }
       }
 
       let cellX = i * colWidth;
@@ -178,22 +180,6 @@ function draw() {
       }
     }
   }
-}
-
-// round drops of color, clipped to their cell so the grid stays a grid
-function drawDrops(list, cellX, cellY, cellW, cellH) {
-  let r = min(cellW, cellH) * 0.34;
-  drawingContext.save();
-  drawingContext.beginPath();
-  drawingContext.rect(cellX, cellY, cellW, cellH);
-  drawingContext.clip();
-  noStroke();
-  for (let st of list) {
-    drawingContext.globalAlpha = constrain(st.life * 1.2, 0, 1) * 0.95;
-    fill(colorPalette[st.c]);
-    circle(st.x, st.y, r * 2 * (0.6 + 0.4 * st.life));
-  }
-  drawingContext.restore();
 }
 
 // the palette color a cell is showing right now

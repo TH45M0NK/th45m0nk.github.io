@@ -34,10 +34,25 @@ async function setup() {
 
   for (let i = 0; i < numFrames; i++) {
     let fileName = "blossoms/Blossoms" + i + ".jpg";
-    frames.push(await loadImage(fileName));
+    let img = await loadImage(fileName);
+    whiten(img);
+    frames.push(img);
   }
 
   regenerateGrid();
+}
+
+// the blossom pictures are jpg, so they are not transparent: they sit on a white square.
+// push every almost-white pixel to pure white. then a "multiply" blend turns the white into
+// nothing, and only the blossom itself is left to fall.
+function whiten(img) {
+  img.loadPixels();
+  for (let p = 0; p < img.pixels.length; p += 4) {
+    if (img.pixels[p] > 236 && img.pixels[p + 1] > 236 && img.pixels[p + 2] > 236) {
+      img.pixels[p] = img.pixels[p + 1] = img.pixels[p + 2] = 255;
+    }
+  }
+  img.updatePixels();
 }
 
 // (Re)builds colors/speed arrays to match the current effective grid size.
@@ -75,7 +90,7 @@ function regenerateGrid() {
 }
 
 function draw() {
-  background(120);
+  background(255);
 
   let cols = numcol * gridMultiplier;
   let rows = numrows * gridMultiplier;
@@ -117,13 +132,9 @@ function draw() {
       // 0 to 1, slow at the start and at the end
       let f = fall[i][j] * fall[i][j] * (3 - 2 * fall[i][j]);
 
-      // the cell itself turns into the background color as its blossom leaves
-      let k = f > 0.001 ? 1 : 0; // the empty cell is plain background from the first moment
-      fill(
-        lerp(colors[i][j][0], 120, k),
-        lerp(colors[i][j][1], 120, k),
-        lerp(colors[i][j][2], 120, k),
-      );
+      // the background is plain white: an empty cell is just white, never grey
+      noStroke();
+      fill(255);
       rect(i * colWidth, j * rowHeight, colWidth, rowHeight);
 
       // Playback-rate multiplier based on that distance: center 4x,
@@ -153,21 +164,24 @@ function draw() {
     }
   }
 
-  // the falling blossoms: they sink down out of their cell, sway a little, and fade into the background
+  // the falling blossoms. only the picture falls (no card, no square): it is drawn with a
+  // multiply blend, so its white vanishes and the petals drop, sway, turn and fade
+  drawingContext.globalCompositeOperation = "multiply";
   for (let t of fallen) {
-    let f = t[3];
-    let sway = sin(f * 5 + t[1] * 1.7 + t[2] * 0.9) * colWidth * 0.14 * f;
-    drawingContext.globalAlpha = 1 - f;
-    animate(
-      frames,
-      t[0],
-      t[1] * colWidth + sway,
-      t[2] * rowHeight + f * rowHeight * 1.1,
-      colWidth,
-      rowHeight,
-    );
+    let f = t[3]; // 0..1 eased
+    let raw = fall[t[1]][t[2]]; // 0..1 straight, for gravity
+    let sway = sin(raw * 6 + t[1] * 1.7 + t[2] * 0.9) * colWidth * 0.22 * raw;
+    let turn = sin(raw * 4 + t[1] + t[2] * 2.3) * 0.5 * raw;
+    let dropY = raw * raw * rowHeight * 2.6;
+    drawingContext.globalAlpha = 1 - constrain((raw - 0.45) / 0.55, 0, 1);
+    push();
+    translate(t[1] * colWidth + colWidth / 2 + sway, t[2] * rowHeight + rowHeight / 2 + dropY);
+    rotate(turn);
+    animate(frames, t[0], -colWidth / 2, -rowHeight / 2, colWidth, rowHeight);
+    pop();
   }
   drawingContext.globalAlpha = 1;
+  drawingContext.globalCompositeOperation = "source-over";
 }
 
 function animate(frames, frameSpeed, xpos, ypos, cellWidth, cellHeight) {

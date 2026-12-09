@@ -26,7 +26,7 @@ let maxNodes = 60;
 let brush = 90;
 
 let nodes = []; // the balls that are corners right now
-let pulses = []; // the little lights that run along the lines on every beat (needs the mic, press M)
+let pulses = []; // the little lights that run along the lines when a node plays its note
 let score = 0; // the most nodes you have made at the same time
 
 async function setup() {
@@ -58,8 +58,6 @@ function draw() {
 
   // BodyMask reads the new camera mask (once per detection, not once per ball)
   BodyMask.update(segmentation ? segmentation.mask : null, width, height);
-  // the microphone ([M]): MicInput.level, .bass and .beat say what the sound is doing
-  MicInput.update();
 
   for (let ball of balls) {
     let onBody = segmentation && ball.isOnBody();
@@ -109,34 +107,39 @@ function pickNodes() {
   let order = balls.filter((b) => b.isNode).concat(balls.filter((b) => !b.isNode));
   for (let ball of order) {
     let isFarEnough = ball.active && nodes.every((n) => dist(ball.x, ball.y, n.x, n.y) >= spacing);
+    let wasNode = ball.isNode;
     ball.isNode = isFarEnough && nodes.length < maxNodes;
-    if (ball.isNode) nodes.push(ball);
+    if (ball.isNode) {
+      nodes.push(ball);
+      // a new node: it takes the piano key it stands on, and plays it
+      if (!wasNode) ball.wake();
+    } else if (wasNode) {
+      ball.note = null;
+    }
   }
 }
 
 // every node is joined to its 3 closest nodes. the lines make a shape.
-// with the mic on, sound feeds the network: a louder room means more lines, brighter lines,
-// and every beat sends little lights running along the lines.
+// every node has a piano note (see piano.js). when a node lights up on your body its note plays,
+// and a little light runs out along its lines.
 function drawWeb() {
-  let links = 3 + round(MicInput.level * 3); // 3 lines per node when quiet, up to 6 when loud
   let edges = [];
   for (let n of nodes) {
     let others = nodes.filter((o) => o !== n);
     others.sort((a, b) => dist(n.x, n.y, a.x, a.y) - dist(n.x, n.y, b.x, b.y));
-    for (let o of others.slice(0, links)) edges.push([n, o]);
+    for (let o of others.slice(0, 3)) edges.push([n, o]);
   }
 
-  stroke(253, 253, 251, 90 + MicInput.level * 150);
-  strokeWeight(1 + MicInput.bass * 2);
+  stroke(253, 253, 251, 110);
+  strokeWeight(1);
   for (let e of edges) line(e[0].x, e[0].y, e[1].x, e[1].y);
 
-  // on a beat, up to 8 lines send out a light
-  if (MicInput.beat && edges.length > 0) {
-    for (let i = 0; i < min(8, edges.length); i++) {
-      let e = random(edges);
-      pulses.push({ from: e[0], to: e[1], t: 0 });
-    }
+  // a node that just woke up sends a light along each of its lines
+  for (let e of edges) {
+    if (e[0].justWoke) pulses.push({ from: e[0], to: e[1], t: 0 });
   }
+  for (let n of nodes) n.justWoke = false;
+
   // the lights run from one node to the other in about half a second, then go out
   noStroke();
   fill(240, 219, 25);
@@ -175,7 +178,9 @@ function drawHud() {
   }
   textAlign(LEFT, BOTTOM);
   fill(253, 253, 251, 170);
-  text(MicInput.note("mic on [M]  -  clap, talk or play music: the network moves with it"), 16, height - 10);
+  if (!PianoNotes.ready()) text("click once to turn the piano sound on", 16, height - 10);
+  else if (PianoNotes.muted) text("sound off [S]", 16, height - 10);
+  else text("every node is a piano key: left is low, right is high  -  [S] sound off", 16, height - 10);
 }
 
 // one line of words in the middle of the screen
@@ -188,9 +193,15 @@ function drawMessage(words) {
   text(words, width / 2, height / 2);
 }
 
+// browsers only start sound after a click or a key press
+function mousePressed() {
+  PianoNotes.start();
+}
+
 function keyPressed() {
+  PianoNotes.start();
   // r starts again
   if (key === "r") score = 0;
-  // m turns the microphone on and off
-  if (key === "m" || key === "M") MicInput.toggle();
+  // s turns the sound on and off
+  if (key === "s" || key === "S") PianoNotes.toggleMute();
 }
