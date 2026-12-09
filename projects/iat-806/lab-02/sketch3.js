@@ -35,9 +35,31 @@ let scored = false; // a "flag": true while this goal is being celebrated, so it
 let goalTimer = 0; // frames left until the kick-off
 let netFlash = 0; // makes the net glow when someone scores
 let curve = 0; // how much the ball is spinning sideways: it makes the ball's path curve
-let swipeX = 0; // how the mouse was moving just before a click
-let swipeY = 0;
-let swipeTime = -1000; // when the mouse moved last (in milliseconds)
+let swipeLog = []; // the last mouse positions with their time, so a kick knows how the mouse was swinging
+let trail = []; // the last places of the ball, drawn as a fading tail
+
+// streak: goals in a row. A save, or a shot that stops without scoring, ends it.
+let streak = 0;
+let bestStreak = 0;
+let streakFlash = 0; // the streak number glows red for a moment when it ends
+let shotInPlay = false; // true from a kick until the ball scores, is saved, or stops
+let banner = ""; // the big word in the middle (GOAL!, SAVED!, STREAK OVER)
+let bannerTimer = 0;
+let bannerColor = "#F0B515";
+
+// the goalkeeper: a short bar on the goal line that moves along it
+let keeperOn = true; // [K] turns him off, to practise
+let keeperX = 256;
+let keeperY = 94; // a little in front of the goal line, so a save comes before the goal
+let keeperHalf = 7; // how far his arms reach from the middle when he stands
+let keeperThick = 0; // extra reach around the bar
+let keeperArms = 0; // 0 = standing, 1 = arms wide in a dive
+let keeperTarget = 256;
+let keeperPlan = null; // the dive he decided on: where, and how long he waits first
+let keeperIdleSpeed = 1.2; // pixels per frame when he is only waiting
+let keeperDiveSpeed = 3; // pixels per frame in a dive
+let keeperReact = 13; // frames he needs to react to a shot
+let keeperError = 70; // how far off his guess can be
 
 // the ball's rotation: 3x3 matrix, ball coordinates -> screen coordinates
 // (x = right, y = down, z = toward the viewer). It starts as the identity.
@@ -129,7 +151,7 @@ function draw() {
     speedx = newx;
     speedy = newy;
   }
-  curve = curve * 0.99;
+  curve = curve * 0.985;
 
   let beforeY = circleY;
   circleX = circleX + speedx;
@@ -148,6 +170,8 @@ function draw() {
     speedx = 0;
     speedy = 0;
     curve = 0;
+    // it stopped before it scored, so that shot is over
+    if (shotInPlay && !scored && goalTimer === 0) endStreak(false);
   }
 
   // the walls of the pitch (the pitch goes all the way to the top of the sketch)
@@ -196,6 +220,18 @@ function draw() {
   bounceOffWall(goalL, goalLineY, goalL, goalLineY, postR);
   bounceOffWall(goalR, goalLineY, goalR, goalLineY, postR);
 
+  // the goalkeeper reads the shot, moves, and tries to stop the ball
+  updateKeeper();
+  if (keeperOn && !scored && goalTimer === 0) {
+    let impact = bounceOffWall(keeperX - keeperHalf - 10 * keeperArms, keeperY, keeperX + keeperHalf + 10 * keeperArms, keeperY, keeperThick);
+    if (impact > 0) {
+      speedx = speedx * 0.7;
+      speedy = speedy * 0.7;
+      curve = curve * 0.3;
+      if (shotInPlay && impact > 2.2) endStreak(true);
+    }
+  }
+
   // GOAL! the ball crossed the line between the posts. It counts once.
   // The ball must cross the goal line through the mouth.
   if (!scored && beforeY >= goalLineY && circleY < goalLineY && circleX > goalL && circleX < goalR) {
@@ -203,6 +239,10 @@ function draw() {
     scored = true;
     goalTimer = 100;
     netFlash = 100;
+    streak = streak + 1;
+    bestStreak = max(bestStreak, streak);
+    shotInPlay = false;
+    showBanner("GOAL!", romaYellow, 100);
   }
 
   // a short celebration, then kick-off from the center spot
@@ -215,9 +255,23 @@ function draw() {
       speedx = 0;
       speedy = 0;
       curve = 0;
+      trail = [];
+      keeperX = (goalL + goalR) / 2;
+      keeperTarget = keeperX;
+      keeperPlan = null;
     }
   }
   if (netFlash > 0) netFlash = netFlash - 1;
+  if (streakFlash > 0) streakFlash = streakFlash - 1;
+  if (bannerTimer > 0) bannerTimer = bannerTimer - 1;
+
+  // the tail behind the ball: it makes a curved shot easy to see
+  if (nowSpeed > 0.8) {
+    trail.push([circleX, circleY, abs(curve)]);
+    if (trail.length > 28) trail.shift();
+  } else if (trail.length > 0) {
+    trail.shift();
+  }
 
   // the ball turns exactly as much as it rolls
   rollBall();
@@ -251,14 +305,22 @@ function draw() {
   // draw the pitch, the goal and the ball (the AS Roma logo on two sides)
   // ----------------------------------------------------
   drawPitch(centerX, centerY);
+  drawTrail();
   if (circleY < goalBackY) {
     // the ball is behind the goal, so the goal is in front of it
     drawBall(circleX, circleY, ballColor, borderColor);
     drawGoalBack();
+    if (keeperOn) drawKeeper();
     drawGoalFront();
   } else {
     drawGoalBack();
-    drawBall(circleX, circleY, ballColor, borderColor);
+    if (keeperOn && circleY > keeperY) {
+      drawKeeper();
+      drawBall(circleX, circleY, ballColor, borderColor);
+    } else {
+      drawBall(circleX, circleY, ballColor, borderColor);
+      if (keeperOn) drawKeeper();
+    }
     drawGoalFront();
   }
 
@@ -560,8 +622,10 @@ function bounceOffWall(x1, y1, x2, y2, thick) {
     if (into < 0) {
       speedx = speedx - (1 + postBounce) * into * nx;
       speedy = speedy - (1 + postBounce) * into * ny;
+      return -into; // how hard the ball hit
     }
   }
+  return 0;
 }
 
 // ====================================================
@@ -693,52 +757,222 @@ function drawGoalFront() {
 }
 
 function drawScore() {
-  // the score counter, top left
+  // the score counter, top left: goals, the streak, and the best streak
   textFont("Courier New");
   textStyle(BOLD);
   textAlign(LEFT, TOP);
   noStroke();
   fill(20, 20, 20, 190);
-  rect(12, 12, 96, 54, 6);
-  fill(romaYellow);
-  textSize(13);
-  text("GOALS", 22, 18);
-  fill(255);
-  textSize(30);
-  text(score, 22, 32);
+  rect(12, 12, 156, 54, 6);
 
-  // a big GOAL! after each goal
-  if (goalTimer > 0) {
-    let beat = 1 + 0.12 * sin(goalTimer * 0.3);
+  let columns = [
+    ["GOALS", score, 22],
+    ["STREAK", streak, 76],
+    ["BEST", bestStreak, 130],
+  ];
+  for (let i = 0; i < columns.length; i++) {
+    fill(romaYellow);
+    textSize(i === 0 ? 13 : 11);
+    text(columns[i][0], columns[i][2], i === 0 ? 18 : 20);
+    // the streak number glows red for a moment when the streak ends
+    if (i === 1 && streakFlash > 0) fill(255, 90, 90);
+    else fill(255);
+    textSize(30);
+    text(columns[i][1], columns[i][2], 32);
+  }
+
+  // a big word after each goal, save or lost streak
+  if (bannerTimer > 0) {
+    let beat = 1 + 0.12 * sin(bannerTimer * 0.3);
     textAlign(CENTER, CENTER);
-    textSize(64 * beat);
+    textSize(banner.length > 7 ? 46 * beat : 64 * beat);
     stroke(romaRed);
     strokeWeight(8);
     strokeJoin(ROUND); // round corners, no sharp spikes on the letters
-    fill(romaYellow);
-    text("GOAL!", width / 2, 190);
+    fill(bannerColor);
+    text(banner, width / 2, 190);
     noStroke();
   }
+}
+
+function showBanner(word, color, frames) {
+  banner = word;
+  bannerColor = color;
+  bannerTimer = frames;
+}
+
+// the streak ends: the keeper saved the ball, or the shot stopped without a goal
+function endStreak(saved) {
+  shotInPlay = false;
+  keeperPlan = null;
+  if (saved) showBanner("SAVED!", "#7FE9D6", 60);
+  if (streak > 0) {
+    if (!saved) showBanner("STREAK OVER", "#FFFFFF", 55);
+    streakFlash = 60;
+  }
+  streak = 0;
+}
+
+// the tail behind the ball: it bends when the ball does
+function drawTrail() {
+  if (trail.length < 2) return;
+  noFill();
+  strokeCap(ROUND);
+  for (let i = 1; i < trail.length; i++) {
+    let k = i / trail.length;
+    let spun = constrain(trail[i][2] / 0.008, 0, 1);
+    stroke(255, lerp(255, 215, spun), lerp(255, 90, spun), 160 * k * k);
+    strokeWeight(2 + 12 * k);
+    line(trail[i - 1][0], trail[i - 1][1], trail[i][0], trail[i][1]);
+  }
+  strokeCap(SQUARE);
+}
+
+// ====================================================
+// the goalkeeper
+// ====================================================
+
+function updateKeeper() {
+  if (!keeperOn) return;
+  let home = (goalL + goalR) / 2;
+  let speed = sqrt(speedx * speedx + speedy * speedy);
+
+  // while a goal is celebrated he just stands there
+  if (goalTimer > 0) {
+    keeperArms = lerp(keeperArms, 0, 0.1);
+    return;
+  }
+
+  // a shot is coming up the pitch: he guesses where it will cross his line,
+  // if the ball kept going straight. A curved shot fools that guess.
+  let incoming = shotInPlay && !scored && speedy < -3 && circleY > keeperY + 24;
+  if (incoming && keeperPlan === null) {
+    let t = (circleY - keeperY) / -speedy;
+    let aim = circleX + speedx * t;
+    if (aim > goalL - 60 && aim < goalR + 60) {
+      keeperPlan = { aim: aim + random(-keeperError, keeperError), wait: keeperReact };
+    }
+  }
+  // the shot is over (saved, stopped, or he was beaten): back to waiting
+  if (keeperPlan && (!shotInPlay || speed < 1 || speedy > -0.5 || circleY < keeperY - 8)) {
+    keeperPlan = null;
+  }
+
+  let diving = false;
+  if (keeperPlan) {
+    if (keeperPlan.wait > 0) {
+      keeperPlan.wait = keeperPlan.wait - 1;
+    } else {
+      keeperTarget = keeperPlan.aim;
+      diving = true;
+    }
+  } else {
+    // waiting: he sways along the line and leans a little toward the ball
+    keeperTarget = home + 30 * sin(frameCount * 0.025) + 0.25 * (circleX - home);
+  }
+
+  let step = diving ? keeperDiveSpeed : keeperIdleSpeed;
+  keeperX = keeperX + constrain(keeperTarget - keeperX, -step, step);
+  keeperX = constrain(keeperX, goalL + keeperHalf + postR + 6, goalR - keeperHalf - postR - 6);
+  keeperArms = lerp(keeperArms, diving ? 1 : 0, 0.18);
+}
+
+// a goalkeeper seen from above, facing the pitch: a plain figure, not anyone in particular
+function drawKeeper() {
+  let reach = keeperHalf + 10 * keeperArms;
+  let lean = constrain((keeperTarget - keeperX) / 14, -0.5, 0.5) * keeperArms;
+  push();
+  translate(keeperX, keeperY);
+  rotate(lean);
+  noStroke();
+  fill(0, 0, 0, 80);
+  ellipse(3, 5, reach * 2 + 16, 20);
+
+  // the arms, with the gloves at the ends
+  stroke("#0B5F55");
+  strokeWeight(10);
+  strokeCap(ROUND);
+  line(-6, 2, -reach, 0);
+  line(6, 2, reach, 0);
+  stroke("#19B8A6");
+  strokeWeight(6);
+  line(-6, 2, -reach, 0);
+  line(6, 2, reach, 0);
+  stroke("#0B5F55");
+  strokeWeight(1.5);
+  fill(245);
+  circle(-reach, 0, 12);
+  circle(reach, 0, 12);
+
+  // shoulders and head
+  fill("#19B8A6");
+  stroke("#0B5F55");
+  strokeWeight(2);
+  ellipse(0, 1, 28, 17);
+  noStroke();
+  fill("#2B1D14");
+  circle(0, 3, 11);
+  pop();
+  strokeCap(SQUARE);
 }
 
 // ====================================================
 // controls
 // ====================================================
 
-// the mouse movement is remembered, so a click knows which way the mouse was swiping
-function mouseMoved() {
-  swipeX = swipeX * 0.4 + movedX * 0.6;
-  swipeY = swipeY * 0.4 + movedY * 0.6;
-  swipeTime = millis();
+// the mouse movement is remembered, so a kick knows which way the mouse was swinging.
+// It is saved while the mouse moves and also while it is dragged with the button down.
+function logMouse() {
+  swipeLog.push({ t: millis(), x: mouseX, y: mouseY });
+  if (swipeLog.length > 20) swipeLog.shift();
 }
 
-function mousePressed() {
-  // only clicks on the sketch count, not on the rest of the page
-  if (!mouseInside() || goalTimer > 0) return;
+function mouseMoved() {
+  logMouse();
+}
 
-  // a click is a push: the ball goes away from where you click.
-  let dx = circleX - mouseX;
-  let dy = circleY - mouseY;
+function mouseDragged() {
+  logMouse();
+}
+
+// how the mouse moved in the last moment: its direction, its speed (pixels per frame)
+// and how much its path bent (positive = clockwise on the screen)
+function readSwipe() {
+  let now = millis();
+  let recent = swipeLog.filter((p) => now - p.t < 160);
+  if (recent.length < 3) return null;
+  let first = recent[0];
+  let last = recent[recent.length - 1];
+  let mid = recent[floor(recent.length / 2)];
+  let ms = max(last.t - first.t, 16);
+  let wx = last.x - first.x;
+  let wy = last.y - first.y;
+  let len = sqrt(wx * wx + wy * wy);
+  let speed = (len / ms) * 16.7;
+  if (len < 4 || speed < 2.5) return null;
+
+  // the bend: the angle between the first half of the path and the second half
+  let bend = 0;
+  let ax = mid.x - first.x;
+  let ay = mid.y - first.y;
+  let bx = last.x - mid.x;
+  let by = last.y - mid.y;
+  if (sqrt(ax * ax + ay * ay) > 3 && sqrt(bx * bx + by * by) > 3) {
+    bend = atan2(ax * by - ay * bx, ax * bx + ay * by);
+  }
+  // the ball leaves the way the mouse was going at the end of the swing
+  let endLen = sqrt(bx * bx + by * by);
+  let ux = endLen > 3 ? bx / endLen : wx / len;
+  let uy = endLen > 3 ? by / endLen : wy / len;
+  return { ux: ux, uy: uy, speed: speed, bend: bend };
+}
+
+// hitting the ball at (hitX, hitY). With a swipe it is a kick: the ball goes the way the mouse
+// swung and gets spin, and the spin bends its path. Without one it is a push away from the click.
+// The spin comes from two things: hitting the ball off-center, and swinging the mouse in an arc.
+function kick(hitX, hitY, swing) {
+  let dx = circleX - hitX;
+  let dy = circleY - hitY;
   let d = sqrt(dx * dx + dy * dy);
   if (d < 0.5) {
     dx = random(-1, 1);
@@ -750,43 +984,62 @@ function mousePressed() {
   let dirx = awayx;
   let diry = awayy;
   let power = constrain(map(d, 0, 350, 11, 5), 5, 11); // the closer the click, the harder the push
-
-  // Hitting the ball like a foot: you click on the edge of the ball
-  // while the mouse is moving, like a swinging leg.
-  // The ball goes partly the way the mouse was swiping, and because you hit it
-  // off center it gets spin, so it curves like a real shot.
-  let swipeSpeed = sqrt(swipeX * swipeX + swipeY * swipeY);
-  let fresh = millis() - swipeTime < 150;
+  let scatter = 0.35; // a plain click is partly random, so the ball never goes exactly where you want
   curve = 0;
-  if (d < radius * 1.4 && fresh && swipeSpeed > 2) {
-    let sx = swipeX / swipeSpeed;
-    let sy = swipeY / swipeSpeed;
 
-    dirx = 0.6 * awayx + 0.4 * sx;
-    diry = 0.6 * awayy + 0.4 * sy;
+  if (swing && d < radius * 1.6) {
+    // the swing sets the direction; where you hit the ball only sets the spin
+    dirx = swing.ux;
+    diry = swing.uy;
 
-    // where you hit the ball (from its center) and which way the foot moves:
-    // the turning force is positive when it turns the ball clockwise
-    let hitx = (mouseX - circleX) / radius;
-    let hity = (mouseY - circleY) / radius;
-    let turning = hitx * sy - hity * sx;
-    curve = constrain(turning, -1.2, 1.2) * constrain(swipeSpeed / 10, 0.4, 1.5) * 0.024;
-    power = power * (1 + constrain(swipeSpeed, 0, 30) / 60);
+    // off-center hit: the turning force is positive when it turns the ball clockwise
+    let hitx = constrain((hitX - circleX) / radius, -1, 1);
+    let hity = constrain((hitY - circleY) / radius, -1, 1);
+    let offCenter = hitx * swing.uy - hity * swing.ux;
+    let arc = constrain(swing.bend, -1, 1);
+    curve = constrain(offCenter * 0.03 + arc * 0.025, -0.035, 0.035);
+
+    // a curling shot starts a little wide and bends back, so it ends near where it was aimed
+    let wide = -curve * 20;
+    let cw = cos(wide);
+    let sw = sin(wide);
+    let rx = dirx * cw - diry * sw;
+    let ry = dirx * sw + diry * cw;
+    dirx = rx;
+    diry = ry;
+
+    power = power * (1 + constrain(swing.speed, 0, 30) / 60);
+    scatter = 0.08;
   }
 
-  // 35% of the direction is random, so the ball never goes exactly where you want
   let randomAngle = random(TWO_PI);
   let dirLen = sqrt(dirx * dirx + diry * diry) || 1; // the mixed direction made one unit long
-  let pushx = 0.65 * (dirx / dirLen) + 0.35 * cos(randomAngle);
-  let pushy = 0.65 * (diry / dirLen) + 0.35 * sin(randomAngle);
+  let pushx = (1 - scatter) * (dirx / dirLen) + scatter * cos(randomAngle);
+  let pushy = (1 - scatter) * (diry / dirLen) + scatter * sin(randomAngle);
   let pushLen = sqrt(pushx * pushx + pushy * pushy) || 1;
 
   speedx = speedx + (pushx / pushLen) * power;
   speedy = speedy + (pushy / pushLen) * power;
   limitSpeed(14);
+  shotInPlay = true;
+  keeperPlan = null; // the keeper looks at this new shot
+}
+
+function mousePressed() {
+  // only clicks on the sketch count, not on the rest of the page
+  if (!mouseInside() || goalTimer > 0) return;
+  logMouse();
+  kick(mouseX, mouseY, readSwipe());
 }
 
 function keyPressed() {
+  // [K] sends the goalkeeper away, or brings him back
+  if (key === "k" || key === "K") {
+    keeperOn = !keeperOn;
+    keeperPlan = null;
+    return false;
+  }
+
   // space bar check
   if (key === " ") {
     if (isPlaying) {
