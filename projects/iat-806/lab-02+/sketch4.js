@@ -193,6 +193,7 @@ let isPlayerReady = false;
 
 // The YouTube API automatically looks for this exact function name to start
 function onYouTubeIframeAPIReady() {
+  if (player) return; // only make the player once
   player = new YT.Player("yt-player", {
     height: "10", // Keep it tiny
     width: "10",
@@ -228,3 +229,7 @@ function mouseReleased() {
     player.pauseVideo();
   }
 }
+
+// the YouTube script can finish loading before this file runs, and then it never calls
+// onYouTubeIframeAPIReady for us. so: if it is already here, start it now; if not, it will call us.
+if (window.YT && YT.Player) onYouTubeIframeAPIReady();

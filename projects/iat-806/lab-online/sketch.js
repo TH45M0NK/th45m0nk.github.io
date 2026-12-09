@@ -76,6 +76,7 @@ let isPlayerReady = false;
 
 // youtube api
 function onYouTubeIframeAPIReady() {
+  if (player) return; // only make the player once
   player = new YT.Player("yt-player-kaneki", {
     height: "10",
     width: "10",
@@ -113,3 +114,7 @@ window.addEventListener("mouseup", () => {
     player.playVideo(); // resume audio
   }
 });
+
+// the YouTube script can finish loading before this file runs, and then it never calls
+// onYouTubeIframeAPIReady for us. so: if it is already here, start it now; if not, it will call us.
+if (window.YT && YT.Player) onYouTubeIframeAPIReady();
