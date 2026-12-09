@@ -26,6 +26,7 @@ let maxNodes = 60;
 let brush = 90;
 
 let nodes = []; // the balls that are corners right now
+let pulses = []; // the little lights that run along the lines on every beat (needs the mic, press M)
 let score = 0; // the most nodes you have made at the same time
 
 async function setup() {
@@ -57,6 +58,8 @@ function draw() {
 
   // BodyMask reads the new camera mask (once per detection, not once per ball)
   BodyMask.update(segmentation ? segmentation.mask : null, width, height);
+  // the microphone ([M]): MicInput.level, .bass and .beat say what the sound is doing
+  MicInput.update();
 
   for (let ball of balls) {
     let onBody = segmentation && ball.isOnBody();
@@ -112,16 +115,39 @@ function pickNodes() {
 }
 
 // every node is joined to its 3 closest nodes. the lines make a shape.
+// with the mic on, sound feeds the network: a louder room means more lines, brighter lines,
+// and every beat sends little lights running along the lines.
 function drawWeb() {
-  stroke(253, 253, 251, 90);
-  strokeWeight(1);
+  let links = 3 + round(MicInput.level * 3); // 3 lines per node when quiet, up to 6 when loud
+  let edges = [];
   for (let n of nodes) {
     let others = nodes.filter((o) => o !== n);
     others.sort((a, b) => dist(n.x, n.y, a.x, a.y) - dist(n.x, n.y, b.x, b.y));
-    for (let o of others.slice(0, 3)) {
-      line(n.x, n.y, o.x, o.y);
+    for (let o of others.slice(0, links)) edges.push([n, o]);
+  }
+
+  stroke(253, 253, 251, 90 + MicInput.level * 150);
+  strokeWeight(1 + MicInput.bass * 2);
+  for (let e of edges) line(e[0].x, e[0].y, e[1].x, e[1].y);
+
+  // on a beat, up to 8 lines send out a light
+  if (MicInput.beat && edges.length > 0) {
+    for (let i = 0; i < min(8, edges.length); i++) {
+      let e = random(edges);
+      pulses.push({ from: e[0], to: e[1], t: 0 });
     }
   }
+  // the lights run from one node to the other in about half a second, then go out
+  noStroke();
+  fill(240, 219, 25);
+  for (let p of pulses) {
+    p.t += deltaTime / 500;
+    if (p.t < 1 && p.from.isNode && p.to.isNode) {
+      circle(lerp(p.from.x, p.to.x, p.t), lerp(p.from.y, p.to.y, p.t), 8 * (1 - p.t) + 3);
+    }
+  }
+  pulses = pulses.filter((p) => p.t < 1 && p.from.isNode && p.to.isNode);
+  if (pulses.length > 80) pulses.splice(0, pulses.length - 80);
 }
 
 // ---------------------------------------------------------------
@@ -147,6 +173,9 @@ function drawHud() {
   } else {
     text("step closer or open your arms to make more nodes", width / 2, 46);
   }
+  textAlign(LEFT, BOTTOM);
+  fill(253, 253, 251, 170);
+  text(MicInput.note("mic on [M]  -  clap, talk or play music: the network moves with it"), 16, height - 10);
 }
 
 // one line of words in the middle of the screen
@@ -162,4 +191,6 @@ function drawMessage(words) {
 function keyPressed() {
   // r starts again
   if (key === "r") score = 0;
+  // m turns the microphone on and off
+  if (key === "m" || key === "M") MicInput.toggle();
 }

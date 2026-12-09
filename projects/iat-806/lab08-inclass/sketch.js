@@ -14,20 +14,35 @@ let options = {
   maskType: "person",
 };
 
-// the 😋 emoji, drawn ONCE as a picture and kept on the graphics card (its number, or -1)
-let emojiSprite = -1;
+// the emoji, each drawn ONCE as a picture and kept on the graphics card (its number, or -1)
+// 😋 calm, 😜 and 🤪 when you move, 😮 and 🤯 when there is sound
+const EMOJIS = ["😋", "😜", "🤪", "😮", "🤯"];
+let emojiSprites = {};
+let emojiSprite = -1; // the calm one, 😋
+
+// the microphone: [M] turns it on. Its sound is split into 8 bands, low on the left, high on the right.
+const MIC_BANDS = 8;
+let micOn = false;
+let micAnalyser = null;
+let micData = null;
+let micFloor = 0; // the level of the room when it is quiet, so a noisy room does not count as sound
+let micBands = new Array(MIC_BANDS).fill(0); // 0 to 1 for each band, with the room's noise taken away
+let micState = ""; // "", "asking", or "blocked"
 
 async function setup() {
   const canvas = createCanvas(800, 600);
   canvas.parent("sketch-holder");
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
   GpuDiscs.init(width, height, pixelDensity());
-  let emojiPicture = createGraphics(128, 128);
-  emojiPicture.textSize(100);
-  emojiPicture.textAlign(CENTER, CENTER);
-  emojiPicture.text("😋", 64, 64);
-  emojiSprite = GpuDiscs.addSprite(emojiPicture);
-  emojiPicture.remove();
+  for (let e of EMOJIS) {
+    let emojiPicture = createGraphics(128, 128);
+    emojiPicture.textSize(100);
+    emojiPicture.textAlign(CENTER, CENTER);
+    emojiPicture.text(e, 64, 64);
+    emojiSprites[e] = GpuDiscs.addSprite(emojiPicture);
+    emojiPicture.remove();
+  }
+  emojiSprite = emojiSprites["😋"];
   for (let i = 0; i < numBalls; i++) {
     balls.push(createRandomBall());
   }
@@ -48,6 +63,9 @@ function draw() {
   //image(video, 0, 0);
   // BodyMask reads the new camera mask (once per detection, not once per ball)
   BodyMask.update(segmentation ? segmentation.mask : null, width, height);
+  // how much moves in front of the camera, and how loud each band of sound is
+  MotionField.update(video ? video.elt : null);
+  readMic();
 
   for (let ball of balls) {
     let onBody = segmentation && ball.isOnBody();
@@ -59,6 +77,80 @@ function draw() {
     ball.update(1);
   }
   GpuDiscs.flush(drawingContext); // paints every ball and emoji added above, in order
+
+  // a small note about the microphone
+  noStroke();
+  fill(255, 210);
+  textSize(14);
+  textAlign(LEFT, BOTTOM);
+  text(
+    micOn
+      ? "mic on [M]  -  make a sound: low on the left, high on the right"
+      : micState === "asking"
+        ? "mic: waiting for your answer..."
+        : micState === "blocked"
+          ? "mic blocked  -  allow it in the browser, then press [M]"
+          : "press [M] for the mic",
+    12,
+    height - 12,
+  );
+}
+
+function keyPressed() {
+  if (key === "m" || key === "M") toggleMic();
+}
+
+// [M] turns the microphone on and off. The browser asks for permission the first time.
+async function toggleMic() {
+  if (micOn) {
+    micOn = false;
+    micBands.fill(0);
+    return;
+  }
+  if (micAnalyser) {
+    micOn = true;
+    return;
+  }
+  micState = "asking";
+  try {
+    let stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    let ctx = new (window.AudioContext || window.webkitAudioContext)();
+    if (ctx.state === "suspended") await ctx.resume();
+    micAnalyser = ctx.createAnalyser();
+    micAnalyser.fftSize = 1024;
+    micAnalyser.smoothingTimeConstant = 0.5;
+    ctx.createMediaStreamSource(stream).connect(micAnalyser); // not connected to the speakers: no echo
+    micData = new Uint8Array(micAnalyser.frequencyBinCount);
+    micOn = true;
+    micState = "";
+  } catch (err) {
+    console.warn("The microphone is not available:", err);
+    micState = "blocked";
+  }
+}
+
+// reads the 8 bands, about 100 Hz to 5 kHz (the range of a voice), spaced like musical pitch
+function readMic() {
+  if (!micOn || !micAnalyser) return;
+  micAnalyser.getByteFrequencyData(micData);
+  let binHz = micAnalyser.context.sampleRate / micAnalyser.fftSize;
+  let loudest = 0;
+  let levels = [];
+  for (let b = 0; b < MIC_BANDS; b++) {
+    let lo = Math.max(1, Math.floor((100 * Math.pow(50, b / MIC_BANDS)) / binHz));
+    let hi = Math.max(lo, Math.ceil((100 * Math.pow(50, (b + 1) / MIC_BANDS)) / binHz));
+    let sum = 0;
+    for (let i = lo; i <= hi; i++) sum += micData[i];
+    let level = sum / (hi - lo + 1) / 255;
+    levels.push(level);
+    if (level > loudest) loudest = level;
+  }
+  // the quiet level of the room: follows quiet quickly, rises very slowly
+  micFloor += (loudest - micFloor) * (loudest < micFloor ? 0.2 : 0.002);
+  for (let b = 0; b < MIC_BANDS; b++) {
+    let v = Math.max(0, levels[b] - micFloor * 1.2) * 2;
+    micBands[b] = Math.max(micBands[b] * 0.85, Math.min(1, v));
+  }
 }
 
 function createRandomBall() {
