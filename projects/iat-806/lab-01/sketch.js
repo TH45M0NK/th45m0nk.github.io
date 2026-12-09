@@ -388,7 +388,7 @@ const createTurtleSketch = () => {
     };
 
     p.draw = function () {
-      p.background("#14161a");
+      p.background(13, 13, 13); // the same black as the Mondrian drawing above
 
       // Only draw the turtle if the image has finished loading
       if (turtle) {
