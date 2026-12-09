@@ -6,7 +6,7 @@
 // without a camera the mouse or a finger works too: draw circles on the right or left half, and use the wheel to zoom.
 
 window.Hands = (() => {
-  const LOOK_MS = 40; // look at the camera 25 times per second
+  const LOOK_MS = 30; // look at the camera up to 33 times per second, but never twice at the same picture
   const MEMORY_MS = 900; // a circle is recognised from the last 0.9 seconds
   const TOGETHER = 1.6; // distances between the palms, counted in palm lengths
   const RELAXED = [3.5, 5]; // between these two nothing zooms
@@ -17,21 +17,52 @@ window.Hands = (() => {
   let worker = null;
   let ready = false;
   let busy = false;
+  let lastShown = 0;
   let timer = 0;
+  let pace = LOOK_MS;
+  // resting hands: the picture and the breath get the time, and we only check now and then if the hands move again
+  const REST_AFTER = 3000;
+  const REST_MS = 100;
+  const REST_HANDS_MS = 200;
+  let movedAt = 0;
+  let sentAt = 0;
+  let handsAt = 0;
+  let chestAt = 0;
   let source = () => null; // gives the camera video, or null
   let tell = () => {};
   let show = () => {};
   const trail = { right: [], left: [] };
   const pair = { gap: null, t: -1e9 }; // the last time both hands were seen
+  const steady = { right: null, left: null }; // the filtered position of each hand
   const mouse = { side: null, gap: null, gapAt: 0 };
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // the 1 euro filter (Casiez, Roussel and Vogel, 2012): a resting hand is held very still, a fast hand is followed
+  // without delay
+  const REST_HZ = 1.6;
+  const FAST = 5;
+  function steadied(side, h) {
+    const s = steady[side];
+    const dt = s ? (h.t - s.t) / 1000 : 0;
+    if (!s || dt <= 0 || dt > 0.4 || Math.hypot(h.x - s.x, h.y - s.y) > 0.35) return { ...(steady[side] = { ...h, vx: 0, vy: 0 }) };
+    const part = (hz) => 1 - Math.exp(-2 * Math.PI * hz * dt);
+    const v = part(1.5);
+    s.vx += ((h.x - s.x) / dt - s.vx) * v;
+    s.vy += ((h.y - s.y) / dt - s.vy) * v;
+    const k = part(REST_HZ + FAST * Math.hypot(s.vx, s.vy));
+    s.x += (h.x - s.x) * k;
+    s.y += (h.y - s.y) * k;
+    s.size += (h.size - s.size) * part(1);
+    s.t = h.t;
+    return { ...s };
+  }
 
   // the area that a path covers around its own middle, divided by its size, is the speed of the circle.
   // waving back and forth covers no area, so it does not turn anything
   function circling(points, now, small) {
     while (points.length && now - points[0].t > MEMORY_MS) points.shift();
-    if (points.length < 6 || now - points[0].t < MEMORY_MS * 0.4) return 0;
+    if (points.length < 4 || now - points[0].t < MEMORY_MS * 0.4) return 0;
     let mx = 0;
     let my = 0;
     for (const p of points) {
@@ -51,6 +82,8 @@ window.Hands = (() => {
     return size > 0 ? ((area / size) * 1000 * 180 * sure) / Math.PI : 0;
   }
 
+  const near = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+
   function gapOf(a, b, palm) {
     const d = Math.hypot(a.x - b.x, a.y - b.y) / palm;
     if (d < RELAXED[0]) return -clamp((RELAXED[0] - d) / (RELAXED[0] - TOGETHER), 0, 1);
@@ -62,10 +95,7 @@ window.Hands = (() => {
     const seen = {};
     let palm = 0;
     for (const h of m.hands) {
-      const x = (1 - (h.wrist[0] + h.palm[0]) / 2) * m.aspect;
-      const y = (h.wrist[1] + h.palm[1]) / 2;
-      const size = Math.hypot((h.wrist[0] - h.palm[0]) * m.aspect, h.wrist[1] - h.palm[1]);
-      const hand = { x, y, size, sure: h.sure, t: m.time };
+      const hand = { x: (1 - h.x) * m.aspect, y: h.y, size: h.size, sure: h.sure, t: m.time };
       const side = h.side === "Right" ? "right" : "left";
       if (!seen[side]) seen[side] = hand;
       else {
@@ -74,8 +104,33 @@ window.Hands = (() => {
         seen.left = l;
         seen.right = r;
       }
-      palm = Math.max(palm, size);
     }
+    // the model sometimes changes its mind about left and right. a hand does not jump: the one that is near the last right
+    // hand is the right hand
+    if (seen.right && !seen.left) {
+      const only = seen.right;
+      if (steady.left && m.time - steady.left.t < 300 && near(only, steady.left) < 0.12 && !(steady.right && near(only, steady.right) < 0.2)) {
+        seen.left = only;
+        delete seen.right;
+      }
+    } else if (seen.left && !seen.right) {
+      const only = seen.left;
+      if (steady.right && m.time - steady.right.t < 300 && near(only, steady.right) < 0.12 && !(steady.left && near(only, steady.left) < 0.2)) {
+        seen.right = only;
+        delete seen.left;
+      }
+    }
+    let speed = 0;
+    for (const side of ["right", "left"]) {
+      if (!seen[side]) continue;
+      const known = steady[side] && m.time - steady[side].t < 400;
+      if (!known) movedAt = m.time; // a hand came up
+      seen[side] = steadied(side, seen[side]);
+      speed = Math.max(speed, Math.hypot(seen[side].vx, seen[side].vy));
+      palm = Math.max(palm, seen[side].size);
+    }
+    if (seen.right || seen.left) window.Breath.hand(speed);
+    if (speed > 0.08) movedAt = m.time;
     const out = { right: 0, left: 0, gap: null };
     for (const side of ["right", "left"]) {
       const path = trail[side];
@@ -105,14 +160,24 @@ window.Hands = (() => {
     const video = source();
     const now = performance.now();
     if (!video || !ready || video.readyState < 2) {
+      if (now - sentAt < LOOK_MS) return;
+      sentAt = now;
       if (mouse.side || now - mouse.gapAt < 4000) send({ right: 0, left: 0, gap: null }, now);
       return;
     }
-    if (busy) return;
+    const shown = video.getVideoPlaybackQuality ? video.getVideoPlaybackQuality().totalVideoFrames : 0;
+    const resting = now - movedAt > REST_AFTER;
+    if (busy || (shown && shown === lastShown) || now - sentAt < (resting ? REST_MS : pace) - 5) return; // still working, no new picture, or too early
+    const hands = !resting || now - handsAt > REST_HANDS_MS;
+    sentAt = now;
+    if (hands) handsAt = now;
+    const breath = resting || now - chestAt > 300; // moving hands hide the breath, so it is measured less often
+    if (breath) chestAt = now;
+    lastShown = shown;
     busy = true;
     try {
       const picture = await createImageBitmap(video);
-      worker.postMessage({ picture, time: now }, [picture]);
+      worker.postMessage({ picture, time: now, hands, breath }, [picture]);
     } catch (error) {
       busy = false; // the camera stopped in this moment
     }
@@ -121,12 +186,14 @@ window.Hands = (() => {
   // load the hand finder early, while the visitor fills in the form
   function prepare() {
     if (worker) return;
-    worker = new Worker(new URL("hands-worker.js?v=9", here));
+    worker = new Worker(new URL("hands-worker.js?v=10", here));
     worker.onmessage = (e) => {
       if (e.data.type === "ready") ready = true;
-      else if (e.data.type === "hands") {
+      else if (e.data.type === "seen") {
         busy = false;
-        if (timer) found(e.data);
+        if (!timer) return;
+        if (e.data.body) window.Breath.body(e.data.body.up, e.data.body.speed);
+        if (e.data.looked) found(e.data);
       } else stopWorker();
     };
     worker.onerror = stopWorker;
@@ -143,9 +210,10 @@ window.Hands = (() => {
     tell = onNumbers;
     show = onShow;
     trail.right.length = trail.left.length = 0;
+    steady.right = steady.left = null;
     pair.gap = null;
     clearInterval(timer);
-    timer = setInterval(look, LOOK_MS);
+    timer = setInterval(look, 10);
   }
 
   function stop() {
@@ -184,5 +252,13 @@ window.Hands = (() => {
     );
   }
 
-  return { prepare, start, stop, listen, ready: () => ready };
+  // the picture comes first: when it gets close to 45 frames per second, the camera is looked at less often
+  let mean = 60;
+  function spare(fps) {
+    mean += (fps - mean) * 0.3;
+    const want = mean < 51 ? Math.min(90, pace + 10) : mean > 56 ? Math.max(LOOK_MS, pace - 5) : pace;
+    pace = want;
+  }
+
+  return { prepare, start, stop, listen, spare, ready: () => ready, pace: () => pace };
 })();

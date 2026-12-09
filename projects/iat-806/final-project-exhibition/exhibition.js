@@ -338,7 +338,7 @@
     refreshStatus();
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
-        video: { facingMode: "user", width: { ideal: 640 }, height: { ideal: 480 } },
+        video: { facingMode: "user", width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 30 } },
         audio: false,
       });
       camera.stream = stream;
@@ -635,7 +635,9 @@
   function countFps(now) {
     fpsFrames++;
     if (now - fpsStart >= 500) {
-      fpsEl.textContent = "FPS " + Math.round((fpsFrames * 1000) / (now - fpsStart));
+      const fps = (fpsFrames * 1000) / (now - fpsStart);
+      fpsEl.textContent = "FPS " + Math.round(fps);
+      if (world.open && world.picture) window.Hands.spare(fps);
       fpsFrames = 0;
       fpsStart = now;
     }
@@ -662,6 +664,7 @@
   const geoView = document.getElementById("geometry");
   const resetBtn = document.getElementById("reset");
   const soundBtn = document.getElementById("sound");
+  const micBtn = document.getElementById("mic");
   const engineNote = document.getElementById("engine-note");
 
   // the picture, or a note in its place
@@ -678,6 +681,55 @@
     showPicture(false, "");
     resetBtn.hidden = !open;
     soundBtn.hidden = !open;
+    micBtn.hidden = !open;
+    quiet(open);
+  }
+
+  // the quiet display: a few seconds after the visitor arrived, all words fade until they are hardly there.
+  // the mouse wakes only what is near it. hands that come up show the Control panel for a moment
+  const QUIET_AFTER = 12000;
+  const NEAR = 90; // pixels
+  const PARTS = [...document.querySelectorAll(".panel.in-world, .hud-bottom > *")];
+  const until = new Map(); // how long each part stays awake
+  let quietTimer = 0;
+  function wake(part, ms) {
+    until.set(part, Math.max(until.get(part) || 0, performance.now() + ms));
+    part.classList.add("is-awake");
+  }
+  function quiet(on) {
+    clearInterval(quietTimer);
+    stage.classList.remove("is-alone", "is-awake");
+    stage.classList.toggle("is-quiet", on);
+    until.clear();
+    if (!on) return;
+    for (const part of PARTS) wake(part, QUIET_AFTER);
+    wake(stage, 4000); // the mouse pointer
+    quietTimer = setInterval(() => {
+      const now = performance.now();
+      for (const part of PARTS) part.classList.toggle("is-awake", now < until.get(part) || part.matches(":focus-within"));
+      stage.classList.toggle("is-alone", now > until.get(stage));
+    }, 250);
+  }
+  stage.addEventListener("pointermove", (e) => {
+    if (!world.open) return;
+    wake(stage, 3000);
+    stage.classList.remove("is-alone");
+    for (const part of PARTS) {
+      const b = part.getBoundingClientRect();
+      const far = Math.hypot(Math.max(b.left - e.clientX, 0, e.clientX - b.right), Math.max(b.top - e.clientY, 0, e.clientY - b.bottom));
+      if (b.width && far < NEAR) wake(part, 2500);
+    }
+  });
+  // a new reading has to be read
+  const reading = document.getElementById("reading");
+  new MutationObserver(() => {
+    if (world.open && reading.textContent) wake(document.getElementById("panel-you"), 45000);
+  }).observe(reading, { childList: true, characterData: true, subtree: true });
+  let handsAt = -1e9;
+  function handsUp() {
+    const now = performance.now();
+    if (now - handsAt > 10000) wake(document.getElementById("panel-control"), 7000);
+    handsAt = now;
   }
 
   function leaveWorld() {
@@ -700,10 +752,14 @@
   function countGeometry(now) {
     if (world.open) countFps(now);
   }
+  let hudAt = 0;
   function hudFrame(now) {
     if (!world.open) return;
     if (!world.picture) countFps(now);
-    window.Hud.frame(now, window.GeometryLive.meter());
+    if (now - hudAt > 31) {
+      hudAt = now; // the display needs only 30 pictures per second. the rest of the power is for the geometry
+      window.Hud.frame(now, window.GeometryLive.meter());
+    }
     requestAnimationFrame(hudFrame);
   }
 
@@ -737,6 +793,7 @@
 
   // the rings follow the hands over the whole window
   function showHands(at) {
+    if (at.right || at.left) handsUp();
     for (const side of ["right", "left"]) {
       const p = at[side];
       rings[side].hidden = !p;
@@ -766,6 +823,9 @@
         showPicture(false, why === "moved" ? "Open In Another Window" : "Need TD Engine Running");
         setStatus("YOUR MANTRA: LIVE", true);
       },
+      mic(words) {
+        micBtn.lastElementChild.textContent = "breath mic: " + words;
+      },
       yours: (m) => person && window.Hud.visitor(person, m),
     });
     if (person) {
@@ -777,7 +837,7 @@
   }
   window.Hands.listen(stage);
 
-  window.GeometryLive.follow(window.Hud.live, window.Hud.sing);
+  window.GeometryLive.follow(window.Hud.live, window.Hud.sing, window.Hud.breath);
 
   // reset: from everywhere back to the main menu, ready for the next visitor.
   // closing the connection also tells TouchDesigner to go back to its own settings
@@ -800,6 +860,8 @@
     soundBtn.lastElementChild.textContent = world.sound ? "sound: on" : "sound: off";
   });
 
+  micBtn.addEventListener("click", () => window.GeometryLive.nextMic());
+
   camBtn.addEventListener("click", () => {
     if (camera.stream) stopCamera(true);
     else startCamera(false);
@@ -810,7 +872,7 @@
     else if (stage.requestFullscreen) stage.requestFullscreen();
   });
 
-  // the keys: R reset, S sound, C camera, F full screen, L learn the empty room again (when the light changed).
+  // the keys: R reset, S sound, M microphone for the breath, C camera, F full screen, L learn the empty room again (when the light changed).
   // while somebody is typing, only Escape works: it is the reset of the form
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
@@ -819,6 +881,7 @@
     // the place of the key counts, so it also works with a Persian keyboard
     if (e.code === "KeyR") reset();
     else if (e.code === "KeyS" && world.open) soundBtn.click();
+    else if (e.code === "KeyM" && world.open) micBtn.click();
     else if (e.code === "KeyC") camBtn.click();
     else if (e.code === "KeyF") fullBtn.click();
     else if (e.code === "KeyL" && !world.open) {

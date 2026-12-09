@@ -28,6 +28,7 @@ window.GeometryLive = (() => {
   let visit = null; // the visitor who is here now
   let onLive = () => {};
   let onSing = () => {};
+  let onBreath = () => {};
 
   // ---------------------------------------------------------------
   // the sound
@@ -66,7 +67,7 @@ window.GeometryLive = (() => {
       const ctx = new AudioContext({ latencyHint: "playback" });
       sound.ctx = ctx;
       ctx.resume();
-      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=9", here));
+      await ctx.audioWorklet.addModule(new URL("mantra-worklet.js?v=10", here));
       sound.node = new AudioWorkletNode(ctx, "mantra", { numberOfInputs: 0, numberOfOutputs: 2, outputChannelCount: [2, 2] });
       sound.node.port.onmessage = (e) => onSing(e.data);
       sound.master = ctx.createGain();
@@ -91,12 +92,40 @@ window.GeometryLive = (() => {
   }
 
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+
+  // the breath (breath.js), and how loud the mantra is in this moment. TouchDesigner gets both: the void opens with the
+  // breath, and the waves of the particles follow the sound that is really heard
+  const air = { now: { cycle: 0, f: 0.1, value: 0, sure: 0, calm: 0 }, wave: null };
+  function loudness() {
+    if (!sound.meter) return 0;
+    if (!air.wave) air.wave = new Float32Array(sound.meter.fftSize);
+    sound.meter.getFloatTimeDomainData(air.wave);
+    let sum = 0;
+    for (const v of air.wave) sum += v * v;
+    return clamp(Math.sqrt(sum / air.wave.length) / 0.4, 0, 1);
+  }
+  function breathe(b) {
+    air.now = b;
+    onBreath(b);
+    if (socket && socket.readyState === 1)
+      socket.send(JSON.stringify({ type: "breath", value: +b.value.toFixed(4), calm: +b.calm.toFixed(4), sound: +loudness().toFixed(3) }));
+  }
+
   let angle = 0;
   let lastAngle = null;
   function hear(m) {
     if (!sound.node) return;
     const p = m.audio;
     const r = p.Reaction;
+    const b = air.now;
+    window.Breath.settings(10 * p.Breath, 0);
+    // the hands: the right one opens the overtones, the left one calls the choir. coming closer makes the voices near and
+    // warm, going away gives them to the hall
+    const turn = (i) => clamp(Math.abs((m.spin || [0, 0])[i]) / 45, 0, 1) * Math.min(1.5, r);
+    const [right, left] = [turn(0), turn(1)];
+    const close = clamp(((m.zoom || 1) - 1) / 0.2, 0, 1) * Math.min(1, r);
+    const away = clamp((1 - (m.zoom || 1)) / 0.35, 0, 1) * Math.min(1, r);
+    const deep = b.calm; // stillness
     const voice = sound.voice; // the vowels and the melody from the name of the visitor (person.js)
     let chord = m.chord;
     if (voice) {
@@ -115,11 +144,19 @@ window.GeometryLive = (() => {
       melody: voice ? voice.melody : null,
       turn: (angle * Math.PI) / 180,
       motion: clamp((m.energy / 0.12) * r, 0, 1.5), // how much the geometry moves
-      open: clamp(0.35 + ((m.memory - 0.08) / 0.12) * r, 0, 1), // more traces in the feedback = a more open mouth
+      open: clamp(0.35 + ((m.memory - 0.08) / 0.12) * r + 0.4 * left, 0, 1), // more traces in the feedback = a more open mouth
       e8: m.e8,
       reaction: r,
-      ground: p.Ground, hum: p.Hum, choir: p.Choir, overtone: p.Overtone,
-      high: p.Highlimit, throat: p.Throat, hall: p.Hall, breath: p.Breath, smooth: p.Smooth,
+      cycle: b.cycle, f: b.f,
+      spread: 0.45 * clamp(((m.spin || [0, 0])[0] + (m.spin || [0, 0])[1]) / 60, -1, 1) * Math.min(1, r), // the sound turns with the hand
+      ground: p.Ground * (1 + 0.45 * deep),
+      hum: p.Hum * (1 + 0.5 * close - 0.35 * away),
+      choir: p.Choir * (1 + 1.3 * left) * (1 - 0.35 * deep),
+      overtone: Math.min(0.75, p.Overtone + 0.5 * right),
+      high: p.Highlimit * (1 + 0.5 * right) * (1 - 0.4 * deep),
+      throat: Math.min(1.6, p.Throat + 0.9 * deep), // the tone an octave below the chant
+      hall: clamp(p.Hall * (1 - 0.6 * close) + 0.4 * away + 0.2 * deep, 0, 1),
+      smooth: p.Smooth,
     });
     if (sound.volume !== p.Volume || sound.tdOn !== !!p.Sound) {
       sound.volume = p.Volume;
@@ -314,6 +351,7 @@ window.GeometryLive = (() => {
     visit = null;
     hangUp();
     window.Engine.stop();
+    window.Breath.stop();
     fade(1.5);
   }
 
@@ -327,6 +365,7 @@ window.GeometryLive = (() => {
   //   on.picture()  the first picture of TouchDesigner is there
   //   on.loading(x) how much of the picture is loaded, 0 to 1
   //   on.drawn(now) every new picture
+  //   on.mic(words) which microphone listens to the breath: "on", "headset", "off" or "blocked"
   //   on.none(why)  there is no picture (any more): "engine" = TouchDesigner does not run, "moved" = it is open in another window
   //   on.yours(m)   TouchDesigner has made a geometry of the person
   function open(canvas, person, on) {
@@ -335,12 +374,29 @@ window.GeometryLive = (() => {
     visit = me;
     sound.voice = person ? person.voice : null;
     window.Engine.start(me.recipe, tellAll);
+    window.Breath.start(breathe);
     startSound()
-      .then(() => fade(6))
+      .then(() => {
+        fade(6);
+        if (visit === me) listen();
+      })
       .catch(() => {}); // everything else works without sound
     if (isPortal) look(me);
     else on.none("engine");
     return me.recipe.about;
+  }
+
+  // the microphone, only for the breath
+  async function listen() {
+    if (!visit || !sound.ctx) return;
+    const me = visit;
+    let words = "off";
+    try {
+      words = await window.Breath.openMic(sound.ctx);
+    } catch (error) {
+      words = "blocked"; // the camera alone also finds the breath
+    }
+    if (visit === me) me.on.mic(words);
   }
 
   function look(me) {
@@ -377,6 +433,7 @@ window.GeometryLive = (() => {
         me.on.yours(m);
       }
       else if (m.type === "pixels") {
+        window.Breath.settings(0, m.still);
         receive(m);
         if (me.person) ws.send(JSON.stringify(me.person.message)); // only numbers
       }
@@ -453,9 +510,14 @@ window.GeometryLive = (() => {
       fade(1.5);
     },
     meter: () => (sound.on && sound.tdOn ? sound.meter : null),
-    follow(live, sing) {
+    nextMic() {
+      window.Breath.nextMic();
+      listen();
+    },
+    follow(live, sing, breath) {
       onLive = live;
       onSing = sing;
+      onBreath = breath;
     },
     debug: () => ({ sound, pixels }),
   };

@@ -20,17 +20,18 @@
 
     <!-- Three folders deep, so three levels up to the stylesheet -->
     <link rel="stylesheet" href="../../../style.css" />
-    <link rel="stylesheet" href="exhibition.css?v=9" />
+    <link rel="stylesheet" href="exhibition.css?v=10" />
     <!-- change the number after ?v= when a file changes, so browsers do not mix old and new files -->
     <!-- the birth chart comes from the Birth Chart App of Lab 09. astronomy-engine gives it the planet positions -->
     <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js" defer></script>
     <script src="../lab09-jyotish/chart.js" defer></script>
-    <script src="person.js?v=9" defer></script>
-    <script src="hands.js?v=9" defer></script>
-    <script src="engine.js?v=9" defer></script>
-    <script src="geometry-live.js?v=9" defer></script>
-    <script src="hud.js?v=9" defer></script>
-    <script src="exhibition.js?v=9" defer></script>
+    <script src="person.js?v=10" defer></script>
+    <script src="hands.js?v=10" defer></script>
+    <script src="breath.js?v=10" defer></script>
+    <script src="engine.js?v=10" defer></script>
+    <script src="geometry-live.js?v=10" defer></script>
+    <script src="hud.js?v=10" defer></script>
+    <script src="exhibition.js?v=10" defer></script>
   </head>
   <body class="project">
     <header>
@@ -82,6 +83,7 @@
           <div class="hud-controls">
             <button id="reset" class="mini is-main" type="button" hidden><kbd>R</kbd> reset</button>
             <button id="sound" class="mini" type="button" hidden><kbd>S</kbd> <span>sound: on</span></button>
+            <button id="mic" class="mini" type="button" hidden><kbd>M</kbd> <span>breath mic: off</span></button>
             <button id="camera-toggle" class="mini" type="button"><kbd>C</kbd> <span>camera: on</span></button>
             <button id="fullscreen" class="mini" type="button"><kbd>F</kbd> fullscreen</button>
           </div>
@@ -100,7 +102,7 @@
             <p id="p-message" class="small" role="status"></p>
             <button class="enter" type="submit">Enter</button>
             <button id="p-skip" class="mini" type="button">without my details</button>
-            <p class="small">Your name and date stay on this screen and are forgotten when you leave.</p>
+            <p class="small">Your name and date stay on this screen and are forgotten when you leave. The microphone only listens for your breath. Nothing is recorded.</p>
           </div>
           <fieldset class="panel is-left is-upper">
             <legend>A reading <i>optional</i></legend>
@@ -153,7 +155,7 @@
           <h2>Geometry</h2>
           <dl id="rows-form"></dl>
         </section>
-        <section class="panel is-left is-lower in-world">
+        <section id="panel-control" class="panel is-left is-lower in-world">
           <h2>Control</h2>
           <dl>
             <dt id="k-right">Right hand</dt><dd>main form <b id="v-right" class="is-yellow">0</b></dd>
@@ -165,6 +167,10 @@
         <section class="panel is-right is-lower in-world">
           <h2>Mantra</h2>
           <dl id="rows-voice"></dl>
+          <dl>
+            <dt>Breath</dt><dd id="v-breath">guide</dd>
+            <dt>Stillness</dt><dd id="v-calm">0%</dd>
+          </dl>
           <p id="letters" class="letters" dir="auto" aria-hidden="true"></p>
           <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
         </section>
@@ -178,6 +184,9 @@
         your own device and is never shown, saved or sent anywhere. The camera starts by learning the empty room, so step out of the picture for two seconds (press L to learn it again). No camera? Move the mouse or touch the screen.
         Inside your geometry, draw slow circles with your right hand to turn the main form and with your left hand to turn the
         second one. Bring your hands together or open them to move away or closer.
+        Your hands also play the mantra: the right one opens the overtones, the left one calls the choir.
+        The void in the middle breathes with the voices. The camera and the microphone look for your own breath, and when
+        they find it, everything follows you. The sound of the microphone is never saved, sent or played. Sit still and only breathe: the mantra gets deeper and the geometry calmer. Press M to change the microphone.
         When your hands rest, everything floats back by itself. Press R to reset for the next visitor.
       </p>
     </main>

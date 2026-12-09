@@ -148,6 +148,10 @@ window.Hud = (() => {
   const shown = { angle: [0, 0], spin: [0, 0], zoom: 1, fresh: true };
   const signed = (v) => (Math.abs(v) < 0.5 ? "0" : (v > 0 ? "+" : "-") + Math.abs(v).toFixed(0));
 
+  // the breath and the stillness, only as two quiet words
+  let air = null;
+  const say = (id, words) => $(id).textContent !== words && ($(id).textContent = words);
+
   let lastDraw = 0;
   let lastText = 0;
   function frame(now, meter) {
@@ -174,6 +178,10 @@ window.Hud = (() => {
       $("v-right").textContent = signed(shown.spin[0]) + "°/s";
       $("v-left").textContent = signed(shown.spin[1]) + "°/s";
       $("v-zoom").textContent = Math.round(shown.zoom * 100) + "%";
+      if (air) {
+        say("v-breath", (air.sure > 0.45 ? "yours, " : "guide, ") + Math.round(air.f * 60) + " / min");
+        say("v-calm", Math.round(air.calm * 20) * 5 + "%");
+      }
       drawSound(meter);
     }
   }
@@ -274,7 +282,7 @@ window.Hud = (() => {
   }
 
   function open(withCamera) {
-    live = null;
+    live = air = null;
     shown.fresh = true;
     $("k-right").textContent = withCamera ? "Right hand" : "Mouse right";
     $("k-left").textContent = withCamera ? "Left hand" : "Mouse left";
@@ -292,5 +300,5 @@ window.Hud = (() => {
   }
 
   sky();
-  return { sky, frame, visitor, sing, open, clear, live: (m) => (live = m) };
+  return { sky, frame, visitor, sing, open, clear, live: (m) => (live = m), breath: (b) => (air = b) };
 })();
