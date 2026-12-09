@@ -1,11 +1,15 @@
 let x = 512;
-let size = 55;
-let circleX = 55;
-let circleY = 55;
-let speedx = 4.2;
-let speedy = 2.5;
-let sizeincrement = 1;
+let size = 52; // the ball keeps one size now, like a real football
+let circleX = 256;
+let circleY = 300;
+let speedx = 2.6;
+let speedy = 1.8;
 let radius = size / 2;
+
+// football physics
+let friction = 0.985; // the grass slows the ball a little every frame
+let wallBounce = 0.78; // a bounce off the wall loses some energy
+let postBounce = 0.7;
 
 // giallorossi colors
 let romaRed = "#8E1D2D";
@@ -14,6 +18,26 @@ let romaYellow = "#F0B515";
 // darker shades for the background checkerboard
 let darkRomaRed = "#220509";
 let darkRomaYellow = "#2D2204";
+
+// the goal, at the top of the pitch
+let goalW = 150; // width of the goal mouth
+let goalLineY = 64; // the goal line - the net is behind it (above it)
+let postR = 5;
+let goalL;
+let goalR;
+
+// score
+let score = 0;
+let scored = false; // a "flag": true while this goal is being celebrated, so it counts only once
+let goalTimer = 0; // frames left until the kick-off
+let netFlash = 0; // makes the net glow when someone scores
+
+// the ball's rotation: 3x3 matrix, ball coordinates -> screen coordinates
+// (x = right, y = down, z = toward the viewer). It starts as the identity.
+let spin = [1, 0, 0, 0, 1, 0, 0, 0, 1];
+let ballPoints = []; // the 12 corners of the ball: 2 logos and 10 black patches
+let ballSeams = []; // the lines between the patches
+let logoPoint; // a logo sits here and, on the other side of the ball, at the opposite point
 
 // a variable for logo
 let logo;
@@ -28,6 +52,12 @@ function setup() {
 
   // draw images from their center point
   imageMode(CENTER);
+
+  // the goal is in the middle of the top edge
+  goalL = (width - goalW) / 2;
+  goalR = (width + goalW) / 2;
+
+  buildBall();
 
   // load the anthem
 
@@ -69,32 +99,103 @@ function draw() {
   rect(centerX, centerY, centerX, centerY);
 
   // ----------------------------------------------------
-  // movements, bounce
+  // the pitch lines and the goal (they are under the ball)
   // ----------------------------------------------------
+  drawPitch(centerX, centerY);
+  drawGoal();
+
+  // ----------------------------------------------------
+  // movements, football style
+  // ----------------------------------------------------
+  // someone is holding the mouse down on the ball: push it like a foot
+  if (mouseIsPressed && goalTimer === 0 && mouseInside()) {
+    let d = dist(mouseX, mouseY, circleX, circleY);
+    if (d > 0 && d < radius + 8) {
+      speedx = speedx + ((circleX - mouseX) / d) * 0.8 + (mouseX - pmouseX) * 0.25;
+      speedy = speedy + ((circleY - mouseY) / d) * 0.8 + (mouseY - pmouseY) * 0.25;
+      limitSpeed(14);
+    }
+  }
+
   circleX = circleX + speedx;
   circleY = circleY + speedy;
 
-  size = size + sizeincrement;
-  if (size < 23 || size > 150) {
-    sizeincrement = sizeincrement * -1;
+  // the grass slows the ball down, and in the net it stops fast
+  speedx = speedx * friction;
+  speedy = speedy * friction;
+  if (circleY < goalLineY) {
+    speedx = speedx * 0.93;
+    speedy = speedy * 0.93;
   }
-  radius = size / 2;
+  if (abs(speedx) < 0.03 && abs(speedy) < 0.03) {
+    speedx = 0;
+    speedy = 0;
+  }
 
+  // the left, right and bottom walls
   if (circleX > width - radius) {
     circleX = width - radius;
-    speedx = speedx * -1;
+    speedx = speedx * -wallBounce;
   } else if (circleX < radius) {
     circleX = radius;
-    speedx = speedx * -1;
+    speedx = speedx * -wallBounce;
   }
 
   if (circleY > height - radius) {
     circleY = height - radius;
-    speedy = speedy * -1;
-  } else if (circleY < radius) {
-    circleY = radius;
-    speedy = speedy * -1;
+    speedy = speedy * -wallBounce;
   }
+
+  // the end line: a wall everywhere except the goal mouth
+  if (circleX <= goalL || circleX >= goalR) {
+    if (circleY < goalLineY + radius) {
+      circleY = goalLineY + radius;
+      speedy = abs(speedy) * wallBounce;
+    }
+  }
+
+  // the goal posts are solid
+  bounceOffPost(goalL, goalLineY);
+  bounceOffPost(goalR, goalLineY);
+
+  // inside the net: the side nets and the back net hold the ball softly
+  if (circleY < goalLineY) {
+    if (circleX < goalL + radius) {
+      circleX = goalL + radius;
+      speedx = abs(speedx) * 0.2;
+    } else if (circleX > goalR - radius) {
+      circleX = goalR - radius;
+      speedx = -abs(speedx) * 0.2;
+    }
+    if (circleY < radius) {
+      circleY = radius;
+      speedy = abs(speedy) * 0.2;
+    }
+  }
+
+  // GOAL! the ball crossed the line between the posts. It counts once.
+  if (!scored && circleY < goalLineY && circleX > goalL && circleX < goalR) {
+    score = score + 1;
+    scored = true;
+    goalTimer = 100;
+    netFlash = 100;
+  }
+
+  // a short celebration, then kick-off from the center spot
+  if (goalTimer > 0) {
+    goalTimer = goalTimer - 1;
+    if (goalTimer === 0) {
+      scored = false;
+      circleX = centerX;
+      circleY = centerY;
+      speedx = 0;
+      speedy = 0;
+    }
+  }
+  if (netFlash > 0) netFlash = netFlash - 1;
+
+  // the ball turns exactly as much as it rolls
+  rollBall();
 
   // ----------------------------------------------------
   // changing color based on position
@@ -121,37 +222,397 @@ function draw() {
     }
   }
 
-  // Draw the base solid ball (Layer 1)
-  noStroke();
-  fill(ballColor);
-  circle(circleX, circleY, size);
+  // ----------------------------------------------------
+  // draw the ball: the base, the patches, the AS Roma logo on two sides
+  // ----------------------------------------------------
+  drawBall(circleX, circleY, ballColor, borderColor);
 
   // ----------------------------------------------------
-  // 4. DRAW THE AS ROMA LOGO (Layer 2)
+  // the score counter
   // ----------------------------------------------------
-  if (logo) {
-    let logoSize = size * 0.7;
-    image(logo, circleX, circleY, logoSize, logoSize);
-  }
-
-  // ----------------------------------------------------
-  //top stroke
-  // ----------------------------------------------------
-  noFill(); // top stroke
-  stroke(borderColor); // reverse color of the ball
-  strokeWeight((4 * size) / 35);
-  circle(circleX, circleY, size); // Draw the hollow ring exactly over the ball
+  drawScore();
 }
 
+// ====================================================
+// the ball
+// ====================================================
+
+// finds the 12 corners of a football and the lines between them
+function buildBall() {
+  let phi = (1 + sqrt(5)) / 2;
+  let corners = [];
+  for (let s1 of [-1, 1]) {
+    for (let s2 of [-1, 1]) {
+      corners.push(unit([0, s1, s2 * phi]));
+      corners.push(unit([s1, s2 * phi, 0]));
+      corners.push(unit([s2 * phi, 0, s1]));
+    }
+  }
+
+  // one logo here, and the other one on the opposite side of the ball
+  logoPoint = unit([0, 1, phi]);
+
+  // turn the ball so the first logo faces us, standing straight up
+  let a = logoPoint[1];
+  let b = logoPoint[2];
+  spin = [1, 0, 0, 0, b, -a, 0, a, b];
+
+  // the corners around each corner, in order
+  ballPoints = [];
+  for (let i = 0; i < corners.length; i++) {
+    let n = corners[i];
+    let isLogo = abs(dot3(n, logoPoint)) > 0.99;
+
+    // the 5 neighbors are the corners at about 63 degrees
+    let near = [];
+    for (let j = 0; j < corners.length; j++) {
+      if (j !== i && dot3(n, corners[j]) > 0.4) near.push(j);
+    }
+
+    // sort them around n
+    let helper = [0, 0, 0];
+    let smallest = 0;
+    for (let k = 1; k < 3; k++) if (abs(n[k]) < abs(n[smallest])) smallest = k;
+    helper[smallest] = 1;
+    let t1 = unit(cross3(n, helper));
+    let t2 = cross3(n, t1);
+    near.sort((p, q) => {
+      let ap = atan2(dot3(corners[p], t2), dot3(corners[p], t1));
+      let aq = atan2(dot3(corners[q], t2), dot3(corners[q], t1));
+      return ap - aq;
+    });
+
+    // a black pentagon sits at each corner, its points are 1/3 of the way to each neighbor
+    let pentagon = [];
+    for (let j of near) {
+      pentagon.push(unit(add3(scale3(n, 2 / 3), scale3(corners[j], 1 / 3))));
+    }
+    ballPoints.push({ n: n, pentagon: pentagon, isLogo: isLogo, near: near });
+  }
+
+  // the seams join one pentagon's point to its neighbor's point
+  ballSeams = [];
+  for (let i = 0; i < corners.length; i++) {
+    for (let j of ballPoints[i].near) {
+      if (j > i) {
+        let from = unit(add3(scale3(corners[i], 2 / 3), scale3(corners[j], 1 / 3)));
+        let to = unit(add3(scale3(corners[j], 2 / 3), scale3(corners[i], 1 / 3)));
+        ballSeams.push([from, unit(add3(from, to)), to]);
+      }
+    }
+  }
+}
+
+// the ball rolls without slipping, so it turns around the axis
+// across its direction, by (distance / radius) every frame
+function rollBall() {
+  let speed = sqrt(speedx * speedx + speedy * speedy);
+  if (speed < 0.0001) return;
+
+  let angle = speed / radius;
+  let ax = -speedy / speed;
+  let ay = speedx / speed;
+  let c = cos(angle);
+  let s = sin(angle);
+  let k = 1 - c;
+
+  // the turn (Rodrigues), the axis is flat on the screen, so az = 0
+  let turn = [
+    c + k * ax * ax, k * ax * ay, s * ay,
+    k * ax * ay, c + k * ay * ay, -s * ax,
+    -s * ay, s * ax, c,
+  ];
+
+  // new spin = turn x spin
+  let result = [];
+  for (let r = 0; r < 3; r++) {
+    for (let col = 0; col < 3; col++) {
+      let sum = 0;
+      for (let m = 0; m < 3; m++) sum = sum + turn[r * 3 + m] * spin[m * 3 + col];
+      result.push(sum);
+    }
+  }
+  spin = result;
+
+  // keep the three rows at right angles, so the ball never gets squashed
+  let r0 = unit([spin[0], spin[1], spin[2]]);
+  let r1 = [spin[3], spin[4], spin[5]];
+  r1 = unit(add3(r1, scale3(r0, -dot3(r1, r0))));
+  let r2 = cross3(r0, r1);
+  spin = [r0[0], r0[1], r0[2], r1[0], r1[1], r1[2], r2[0], r2[1], r2[2]];
+}
+
+// a point on the ball -> where it is on the screen (x, y, and z toward us)
+function viewOf(p) {
+  return [
+    spin[0] * p[0] + spin[1] * p[1] + spin[2] * p[2],
+    spin[3] * p[0] + spin[4] * p[1] + spin[5] * p[2],
+    spin[6] * p[0] + spin[7] * p[1] + spin[8] * p[2],
+  ];
+}
+
+// a screen point of the ball. Points on the far side are put on the edge.
+function edgePoint(cx, cy, v) {
+  if (v[2] >= 0) return [cx + v[0] * radius, cy + v[1] * radius];
+  let len = sqrt(v[0] * v[0] + v[1] * v[1]);
+  if (len < 0.0001) return [cx, cy];
+  return [cx + (v[0] / len) * radius, cy + (v[1] / len) * radius];
+}
+
+function drawBall(cx, cy, ballColor, borderColor) {
+  // shadow on the grass
+  noStroke();
+  fill(0, 0, 0, 80);
+  ellipse(cx + radius * 0.2, cy + radius * 0.35, size * 0.95, size * 0.85);
+
+  // Layer 1: the base solid ball
+  fill(ballColor);
+  circle(cx, cy, size);
+
+  // everything on the ball is drawn inside its outline
+  push();
+  drawingContext.beginPath();
+  drawingContext.arc(cx, cy, radius, 0, TWO_PI);
+  drawingContext.clip();
+
+  // the seams
+  noFill();
+  stroke(20, 20, 20, 170);
+  strokeWeight(max(1, radius * 0.07));
+  for (let seam of ballSeams) {
+    let a = viewOf(seam[0]);
+    let m = viewOf(seam[1]);
+    let b = viewOf(seam[2]);
+    if (a[2] > 0 && m[2] > 0 && b[2] > 0) {
+      beginShape();
+      vertex(cx + a[0] * radius, cy + a[1] * radius);
+      vertex(cx + m[0] * radius, cy + m[1] * radius);
+      vertex(cx + b[0] * radius, cy + b[1] * radius);
+      endShape();
+    }
+  }
+
+  // Layer 2: the black patches
+  noStroke();
+  fill(20, 20, 20);
+  for (let patch of ballPoints) {
+    if (patch.isLogo) continue;
+    let v = viewOf(patch.n);
+    if (v[2] < -0.5) continue;
+    beginShape();
+    for (let corner of patch.pentagon) {
+      let e = edgePoint(cx, cy, viewOf(corner));
+      vertex(e[0], e[1]);
+    }
+    endShape(CLOSE);
+  }
+
+  // Layer 3: the AS Roma logo, on a round badge, on two sides of the ball
+  drawLogoSide(cx, cy, borderColor, 1);
+  drawLogoSide(cx, cy, borderColor, -1);
+
+  // a little light from the top left and shade at the bottom right, to make it round
+  let shade = drawingContext.createRadialGradient(
+    cx - radius * 0.35,
+    cy - radius * 0.4,
+    radius * 0.1,
+    cx,
+    cy,
+    radius,
+  );
+  shade.addColorStop(0, "rgba(255,255,255,0.38)");
+  shade.addColorStop(0.5, "rgba(255,255,255,0)");
+  shade.addColorStop(1, "rgba(0,0,0,0.5)");
+  drawingContext.fillStyle = shade;
+  drawingContext.fillRect(cx - radius, cy - radius, size, size);
+  pop();
+
+  // top stroke - the reverse color of the ball, as before
+  noFill();
+  stroke(borderColor);
+  strokeWeight((3 * size) / 35);
+  circle(cx, cy, size);
+}
+
+// side = 1 is the front logo, side = -1 is the one on the back
+function drawLogoSide(cx, cy, badgeColor, side) {
+  // the logo's own directions: n = out of the ball, u = right, v = down
+  let n = scale3(logoPoint, side);
+  let u = [side, 0, 0];
+  let v = [0, logoPoint[2], -logoPoint[1]];
+  let nv = viewOf(n);
+  let alpha = 0.7;
+
+  // the badge is a round patch on the ball
+  if (nv[2] > -sin(alpha)) {
+    fill(badgeColor);
+    noStroke();
+    beginShape();
+    for (let step = 0; step < 28; step++) {
+      let t = (step / 28) * TWO_PI;
+      let p = add3(
+        scale3(n, cos(alpha)),
+        add3(scale3(u, sin(alpha) * cos(t)), scale3(v, sin(alpha) * sin(t))),
+      );
+      let e = edgePoint(cx, cy, viewOf(p));
+      vertex(e[0], e[1]);
+    }
+    endShape(CLOSE);
+  }
+
+  // the logo is a flat picture, squeezed the way the ball is turned
+  if (logo && nv[2] > 0.12) {
+    let uv = viewOf(u);
+    let vv = viewOf(v);
+    push();
+    applyMatrix(
+      uv[0] * radius,
+      uv[1] * radius,
+      vv[0] * radius,
+      vv[1] * radius,
+      cx + nv[0] * radius,
+      cy + nv[1] * radius,
+    );
+    image(logo, 0, 0, 0.95, 0.95);
+    pop();
+  }
+}
+
+// is the mouse over the sketch?
+function mouseInside() {
+  return mouseX >= 0 && mouseX <= width && mouseY >= 0 && mouseY <= height;
+}
+
+function limitSpeed(maxSpeed) {
+  let speed = sqrt(speedx * speedx + speedy * speedy);
+  if (speed > maxSpeed) {
+    speedx = (speedx / speed) * maxSpeed;
+    speedy = (speedy / speed) * maxSpeed;
+  }
+}
+
+// the ball hits a post like a football: it bounces away
+function bounceOffPost(postX, postY) {
+  let dx = circleX - postX;
+  let dy = circleY - postY;
+  let d = sqrt(dx * dx + dy * dy);
+  let reach = radius + postR;
+  if (d > 0 && d < reach) {
+    let nx = dx / d;
+    let ny = dy / d;
+    circleX = postX + nx * reach;
+    circleY = postY + ny * reach;
+    let along = speedx * nx + speedy * ny;
+    if (along < 0) {
+      speedx = speedx - (1 + postBounce) * along * nx;
+      speedy = speedy - (1 + postBounce) * along * ny;
+    }
+  }
+}
+
+// ====================================================
+// the pitch, the goal and the score
+// ====================================================
+
+function drawPitch(centerX, centerY) {
+  noFill();
+  stroke(255, 255, 255, 55);
+  strokeWeight(2);
+  line(0, centerY, width, centerY);
+  circle(centerX, centerY, 120);
+  // the penalty area and the goal area
+  rect(goalL - 60, -2, goalW + 120, goalLineY + 100);
+  rect(goalL - 18, -2, goalW + 36, goalLineY + 28);
+  noStroke();
+  fill(255, 255, 255, 70);
+  circle(centerX, centerY, 6);
+}
+
+function drawGoal() {
+  // the net: it glows when someone scores
+  let glow = map(netFlash, 0, 100, 0, 1);
+  noStroke();
+  fill(255, 255, 255, 22 + 60 * glow);
+  rect(goalL, 0, goalW, goalLineY);
+  stroke(255, 255, 255, 80 + 150 * glow);
+  strokeWeight(1);
+  for (let gx = goalL; gx <= goalR; gx = gx + 10) line(gx, 0, gx, goalLineY);
+  for (let gy = 0; gy <= goalLineY; gy = gy + 10) line(goalL, gy, goalR, gy);
+
+  // the frame: two sides and the back, and a post on each side of the goal mouth
+  stroke(245);
+  strokeWeight(4);
+  strokeCap(SQUARE);
+  line(goalL, goalLineY, goalL, 0);
+  line(goalL, 0, goalR, 0);
+  line(goalR, 0, goalR, goalLineY);
+  noStroke();
+  fill(0, 0, 0, 90);
+  circle(goalL + 2, goalLineY + 3, postR * 2);
+  circle(goalR + 2, goalLineY + 3, postR * 2);
+  fill(245);
+  circle(goalL, goalLineY, postR * 2);
+  circle(goalR, goalLineY, postR * 2);
+}
+
+function drawScore() {
+  // the score counter, top left
+  textFont("Courier New");
+  textStyle(BOLD);
+  textAlign(LEFT, TOP);
+  noStroke();
+  fill(20, 20, 20, 190);
+  rect(12, 12, 96, 54, 6);
+  fill(romaYellow);
+  textSize(13);
+  text("GOALS", 22, 18);
+  fill(255);
+  textSize(30);
+  text(score, 22, 32);
+
+  // a big GOAL! after each goal
+  if (goalTimer > 0) {
+    let beat = 1 + 0.12 * sin(goalTimer * 0.3);
+    textAlign(CENTER, CENTER);
+    textSize(64 * beat);
+    stroke(romaRed);
+    strokeWeight(8);
+    strokeJoin(ROUND); // round corners, no sharp spikes on the letters
+    fill(romaYellow);
+    text("GOAL!", width / 2, 190);
+    noStroke();
+  }
+}
+
+// ====================================================
+// controls
+// ====================================================
+
 function mousePressed() {
-  let randomSpeedX = random(2, 7);
-  let randomSpeedY = random(2, 7);
+  // only clicks on the sketch count, not on the rest of the page
+  if (!mouseInside() || goalTimer > 0) return;
 
-  if (random(1) > 0.5) randomSpeedX = randomSpeedX * -1;
-  if (random(1) > 0.5) randomSpeedY = randomSpeedY * -1;
-
-  speedx = randomSpeedX;
-  speedy = randomSpeedY;
+  let d = dist(mouseX, mouseY, circleX, circleY);
+  if (d < radius + 8) {
+    // you clicked the ball: poke it away from the mouse
+    let dx = circleX - mouseX;
+    let dy = circleY - mouseY;
+    if (d < 0.5) {
+      dx = random(-1, 1);
+      dy = random(-1, 1);
+      d = sqrt(dx * dx + dy * dy) || 1;
+    }
+    speedx = (dx / d) * 6;
+    speedy = (dy / d) * 6;
+  } else {
+    // you clicked somewhere else: shoot the ball toward that point.
+    // the farther the click, the harder the shot.
+    let dx = mouseX - circleX;
+    let dy = mouseY - circleY;
+    let power = constrain(d * 0.05, 5, 13);
+    speedx = (dx / d) * power;
+    speedy = (dy / d) * power;
+  }
 }
 
 function keyPressed() {
@@ -169,4 +630,29 @@ function keyPressed() {
     // Returning 'false' blocks the browser from scrolling, keeping your sketch in view!
     return false;
   }
+}
+
+// ====================================================
+// small 3D helpers (vectors are lists of three numbers)
+// ====================================================
+
+function dot3(a, b) {
+  return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+function cross3(a, b) {
+  return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+}
+
+function add3(a, b) {
+  return [a[0] + b[0], a[1] + b[1], a[2] + b[2]];
+}
+
+function scale3(a, k) {
+  return [a[0] * k, a[1] * k, a[2] * k];
+}
+
+function unit(a) {
+  let len = sqrt(dot3(a, a));
+  return [a[0] / len, a[1] / len, a[2] / len];
 }
