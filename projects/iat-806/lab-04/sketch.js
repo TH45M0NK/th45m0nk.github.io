@@ -12,12 +12,22 @@ let maxMultiplier = 4;
 let speed = [];
 let colorOffset = [];
 
+// the mouse traces the background color: it leaves drops of the color that is under it,
+// and they keep that color while the background moves on, then fade away
+let stamps = []; // each one: x, y, which palette color, and how much life it has left
+let mouseOver = false; // is the mouse on the sketch?
+const TRACE_SECONDS = 2.4;
+const MAX_STAMPS = 600;
+
 const colorPalette = ["#9c4a4a", "#c9a227", "#e8e2d0", "#3a3530"];
 
 const SCALE_BOOST = 1.2; // bump this to tweak overall animation size
 
 async function setup() {
-  createCanvas(800, 400);
+  const canvas = createCanvas(800, 400);
+  canvas.elt.addEventListener("mouseenter", () => (mouseOver = true));
+  canvas.elt.addEventListener("mouseleave", () => (mouseOver = false));
+  canvas.elt.addEventListener("touchstart", () => (mouseOver = true));
 
   for (let i = 1; i <= numFrames; i++) {
     let fileName = "dance_frames/dancer" + i + ".png";
@@ -51,6 +61,7 @@ function regenerateGrid() {
 
   speed = [];
   colorOffset = [];
+  stamps = [];
   for (let i = 0; i < cols; i++) {
     speed[i] = [];
     colorOffset[i] = [];
@@ -90,6 +101,35 @@ function draw() {
   let mouseCol = constrain(floor(mouseX / colWidth), 0, cols - 1);
   let mouseRow = constrain(floor(mouseY / rowHeight), 0, rows - 1);
 
+  // time since the last frame, in seconds (capped)
+  let dt = min(deltaTime, 50) / 1000;
+
+  // the mouse drops a little of the color that is under it, along its whole path
+  let moved = dist(pmouseX, pmouseY, mouseX, mouseY);
+  if (mouseOver && moved > 0.5) {
+    let steps = max(1, ceil(moved / 5));
+    for (let n = 1; n <= steps; n++) {
+      let tx = lerp(pmouseX, mouseX, n / steps);
+      let ty = lerp(pmouseY, mouseY, n / steps);
+      let ci = floor(tx / colWidth);
+      let cj = floor(ty / rowHeight);
+      if (ci >= 0 && ci < cols && cj >= 0 && cj < rows) {
+        stamps.push({ x: tx, y: ty, c: cellColorIndex(ci, cj, mouseCol, mouseRow), life: 1 });
+      }
+    }
+    if (stamps.length > MAX_STAMPS) stamps.splice(0, stamps.length - MAX_STAMPS);
+  }
+
+  // they fade, and each waits for the cell it is in
+  let drops = {};
+  for (let st of stamps) st.life -= dt / TRACE_SECONDS;
+  stamps = stamps.filter((st) => st.life > 0);
+  for (let st of stamps) {
+    let key = floor(st.x / colWidth) * rows + floor(st.y / rowHeight);
+    if (!drops[key]) drops[key] = [];
+    drops[key].push(st);
+  }
+
   for (let i = 0; i < cols; i++) {
     for (let j = 0; j < rows; j++) {
       let dist = max(abs(i - mouseCol), abs(j - mouseRow));
@@ -109,6 +149,11 @@ function draw() {
       );
       fill(colorPalette[colorIndex]);
       rect(i * colWidth, j * rowHeight, colWidth, rowHeight);
+
+      // the drops of color the mouse left in this cell, kept inside the cell
+      if (drops[i * rows + j]) {
+        drawDrops(drops[i * rows + j], i * colWidth, j * rowHeight, colWidth, rowHeight);
+      }
 
       let cellX = i * colWidth;
       let cellY = j * rowHeight;
@@ -133,6 +178,33 @@ function draw() {
       }
     }
   }
+}
+
+// round drops of color, clipped to their cell so the grid stays a grid
+function drawDrops(list, cellX, cellY, cellW, cellH) {
+  let r = min(cellW, cellH) * 0.34;
+  drawingContext.save();
+  drawingContext.beginPath();
+  drawingContext.rect(cellX, cellY, cellW, cellH);
+  drawingContext.clip();
+  noStroke();
+  for (let st of list) {
+    drawingContext.globalAlpha = constrain(st.life * 1.2, 0, 1) * 0.95;
+    fill(colorPalette[st.c]);
+    circle(st.x, st.y, r * 2 * (0.6 + 0.4 * st.life));
+  }
+  drawingContext.restore();
+}
+
+// the palette color a cell is showing right now
+function cellColorIndex(i, j, mouseCol, mouseRow) {
+  let dist = max(abs(i - mouseCol), abs(j - mouseRow));
+  let rateMultiplier;
+  if (dist === 0) rateMultiplier = 4;
+  else if (dist === 1) rateMultiplier = 2;
+  else if (dist === 2) rateMultiplier = 1;
+  else rateMultiplier = 0.5;
+  return getFrameindex(speed[i][j] / rateMultiplier, colorPalette.length, colorOffset[i][j]);
 }
 
 function animate(frameSet, frameSpeed, boxX, boxY, boxW, boxH) {
