@@ -25,18 +25,20 @@ const CHAR_BUTTONS = [
 
 // ---- playback controls (edit these to move or resize them) ----
 const SKIP_SECONDS = 15; // how far the back and forward buttons jump
-const CHAR_NAMES = ["kolah-ghermezi", "pesar-khaleh", "sarvenaz"];
 
 // every button is a rectangle: x, y = its centre, w, h = its size (canvas is 384 x 512)
 const BAR_Y = 448; // top of the black control bar at the bottom
 const BTN_BACK = { x: 108, y: 490, w: 76, h: 32 };
 const BTN_PLAY = { x: 192, y: 490, w: 76, h: 32 }; // play and pause are one button
 const BTN_FORWARD = { x: 276, y: 490, w: 76, h: 32 };
-const BTN_MENU = { x: 46, y: 22, w: 76, h: 28 };
+const BTN_MENU = { x: 192, y: 22, w: 76, h: 28 }; // top, in the middle
 const ARROW_LEFT = { x: 22, y: 256, w: 36, h: 64 }; // switch the character
 const ARROW_RIGHT = { x: 362, y: 256, w: 36, h: 64 };
 
 let bgImage = null;
+const DISPARITY_FILE = "files/disparity.mp4";
+const GRAVEYARD_FILE = "files/graveyard.mp4";
+
 let disparityVid;
 let graveyardVid;
 
@@ -55,6 +57,9 @@ let currentState = "MAIN_MENU";
 let selectedVideo = null; // will store either disparityVid or graveyardVid
 let selectedCharacter = null; // will store 1, 2, 3, or 4
 let paused = false; // true while the video and the character are paused
+let preparingSkip = false; // true while the video is being loaded so that it can skip
+let skipWanted = 0; // seconds to jump when it is ready (the buttons clicked meanwhile)
+let seekableVideos = []; // videos we already made skippable
 
 // Animation logic variables
 let animFrame = 0; // Keeps track of the current frame (0 to 7.99)
@@ -71,8 +76,8 @@ function setup() {
 
   loadAllImages();
 
-  disparityVid = createVideo("files/disparity.mp4");
-  graveyardVid = createVideo("files/graveyard.mp4");
+  disparityVid = createVideo(DISPARITY_FILE);
+  graveyardVid = createVideo(GRAVEYARD_FILE);
 
   disparityVid.hide();
   graveyardVid.hide();
@@ -325,11 +330,6 @@ function formatTime(seconds) {
   return floor(total / 60) + ":" + nf(total % 60, 2);
 }
 
-// which of the three characters is on screen: 1, 2 or 3
-function activeCharacter() {
-  return selectedCharacter === 4 ? sequenceIndex : selectedCharacter;
-}
-
 function drawPlaybackControls() {
   push();
 
@@ -350,7 +350,8 @@ function drawPlaybackControls() {
   textSize(8);
   textAlign(CENTER, CENTER);
   fill(255);
-  text(formatTime(now) + " / " + formatTime(duration), width / 2, BAR_Y + 18);
+  if (preparingSkip) text("loading the video...", width / 2, BAR_Y + 18);
+  else text(formatTime(now) + " / " + formatTime(duration), width / 2, BAR_Y + 18);
 
   // back 15 seconds: two arrows pointing left, and the number
   drawBox(BTN_BACK);
@@ -385,12 +386,6 @@ function drawPlaybackControls() {
   textSize(10);
   text("menu", BTN_MENU.x, BTN_MENU.y + 1);
 
-  // the name of the character on the screen
-  drawBox({ x: width / 2 + 40, y: 22, w: 190, h: 28 });
-  fill(255);
-  textSize(9);
-  text(CHAR_NAMES[activeCharacter() - 1], width / 2 + 40, 23);
-
   // the two arrows on the sides: switch the character by hand
   drawBox(ARROW_LEFT);
   buttonColor(ARROW_LEFT);
@@ -413,13 +408,65 @@ function togglePause() {
   else selectedVideo.loop();
 }
 
+// can the browser jump to any time of this video?
+// Some servers (a plain local server, for example) do not allow jumping inside
+// a video file. Then the browser says only the start can be reached.
+function canJump(video) {
+  let ranges = video.elt.seekable;
+  let duration = video.duration();
+  return ranges.length > 0 && ranges.end(ranges.length - 1) >= duration - 1;
+}
+
 // jump in the video by some seconds (the video loops, so it wraps around)
 function skipVideo(seconds) {
   let duration = selectedVideo.duration();
   if (!(duration > 0)) return;
-  let t = (selectedVideo.time() + seconds) % duration;
-  if (t < 0) t += duration;
-  selectedVideo.time(t);
+
+  if (canJump(selectedVideo) || seekableVideos.includes(selectedVideo)) {
+    let t = (selectedVideo.time() + seconds) % duration;
+    if (t < 0) t += duration;
+    selectedVideo.time(t);
+  } else {
+    // the server does not allow jumping: load the whole video into the memory once
+    // (it takes a few seconds), then jumping works everywhere
+    skipWanted += seconds;
+    makeVideoJumpable(selectedVideo);
+  }
+}
+
+function makeVideoJumpable(video) {
+  if (preparingSkip) return;
+  preparingSkip = true;
+  let file = video === disparityVid ? DISPARITY_FILE : GRAVEYARD_FILE;
+
+  fetch(file)
+    .then((response) => response.blob())
+    .then((blob) => {
+      let wasPaused = paused;
+      let position = video.time();
+      video.elt.src = URL.createObjectURL(blob);
+      video.elt.addEventListener(
+        "loadedmetadata",
+        () => {
+          let duration = video.duration();
+          let t = (position + skipWanted) % duration;
+          if (t < 0) t += duration;
+          video.time(t);
+          // (if you went back to the menu meanwhile, it stays stopped)
+          if (!wasPaused && currentState === "PLAYING" && selectedVideo === video) video.elt.play();
+          seekableVideos.push(video);
+          skipWanted = 0;
+          preparingSkip = false;
+        },
+        { once: true },
+      );
+      video.elt.load();
+    })
+    .catch((error) => {
+      console.error("Could not load the video for jumping: " + error);
+      skipWanted = 0;
+      preparingSkip = false;
+    });
 }
 
 // next character (direction = 1) or the one before (direction = -1)
