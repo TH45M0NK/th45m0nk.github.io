@@ -1,10 +1,12 @@
 // capture.js
 // the screen capture: press CAPTURE (or the P key) inside the geometry world and the screen flashes, then a scan
 // line runs down a card that was made from this moment: your sky ring with the planets, the details of your chart,
-// the details of your geometry, and the live geometry picture when TouchDesigner is running.
+// the details of your geometry, your colours, the pattern of your breath over the last 40 seconds, and the live
+// geometry picture when TouchDesigner is running.
 // "save image" keeps the card as a picture on your own device. nothing is sent anywhere or kept by the page.
 //
 //   Capture.take()    makes the card and shows it
+//   Capture.frame(canvas)   called for every picture that arrives from TouchDesigner (see exhibition.js)
 //   Capture.close()   hides it
 //   Capture.isOpen()  true while the card is shown
 
@@ -41,6 +43,21 @@ window.Capture = (() => {
   view.height = H;
   const vctx = view.getContext("2d");
   let scan = 0; // the id of the running scan, so a new capture stops the old one
+
+  // the picture of TouchDesigner is drawn by the graphics card and is gone from the canvas a moment later, so it
+  // cannot be copied at any time. geometry-live.js tells us in the moment it has drawn a new picture, and only then
+  // is it copied. take() asks for one picture and waits a short time for it.
+  const still = document.createElement("canvas"); // the copy of the last picture that was asked for
+  let wanted = null; // while take() waits: the function that tells it the picture came
+  let haveStill = false;
+  function frame(source) {
+    if (!wanted || !source || !source.width) return;
+    still.width = still.height = Math.min(1000, source.width);
+    still.getContext("2d").drawImage(source, 0, 0, still.width, still.height);
+    haveStill = true;
+    wanted();
+    wanted = null;
+  }
 
   // ---------------------------------------------------------------
   // drawing the card
@@ -237,6 +254,65 @@ window.Capture = (() => {
     return y + 48;
   }
 
+  // the pattern of the breath: the last 40 seconds. the line is the breath (up = full, down = empty),
+  // the gray area is the stillness
+  function breath(c, x, y) {
+    y = heading(c, "BREATH", x, y);
+    const trace = window.Hud.breathTrace();
+    const h = 110;
+    c.strokeStyle = "rgba(253, 253, 251, 0.25)";
+    c.lineWidth = 2;
+    c.strokeRect(x, y, COLUMN, h);
+    c.font = "24px " + FONT;
+    c.textBaseline = "alphabetic";
+    if (trace.length < 20) {
+      c.textAlign = "center";
+      c.fillStyle = MUTED;
+      c.fillText("NO BREATH YET", x + COLUMN / 2, y + h / 2 + 8);
+    } else {
+      const end = trace[trace.length - 1].t;
+      const at = (p) => x + COLUMN - ((end - p.t) / 40000) * COLUMN;
+      c.fillStyle = "rgba(253, 253, 251, 0.14)";
+      c.beginPath();
+      c.moveTo(at(trace[0]), y + h);
+      for (const p of trace) c.lineTo(at(p), y + h - p.calm * (h - 8));
+      c.lineTo(x + COLUMN, y + h);
+      c.fill();
+      c.strokeStyle = ACCENT;
+      c.lineWidth = 3;
+      c.beginPath();
+      trace.forEach((p, i) => (i ? c.lineTo(at(p), y + h - 4 - p.value * (h - 8)) : c.moveTo(at(p), y + h - 4 - p.value * (h - 8))));
+      c.stroke();
+    }
+    c.textAlign = "left";
+    c.fillStyle = MUTED;
+    c.fillText("RATE", x, y + h + 32);
+    c.fillText("STILLNESS", x, y + h + 62);
+    c.textAlign = "right";
+    c.fillStyle = INK;
+    c.fillText($("v-breath").textContent, x + COLUMN, y + h + 32);
+    c.fillText($("v-calm").textContent, x + COLUMN, y + h + 62);
+  }
+
+  // your three colors: the main form, the second form and the particles
+  function colours(c, x, y) {
+    y = heading(c, "COLOURS", x, y);
+    const dots = [...$("rows-form").querySelectorAll("i")];
+    if (!dots.length) return;
+    const size = 82;
+    const gap = (COLUMN - size * 3) / 2;
+    c.font = "22px " + FONT;
+    c.textAlign = "center";
+    c.textBaseline = "alphabetic";
+    ["MAIN FORM", "SECOND", "PARTICLES"].forEach((label, k) => {
+      const px = x + k * (size + gap);
+      c.fillStyle = (dots[k] && dots[k].style.background) || "#888";
+      c.fillRect(px, y, size, size);
+      c.fillStyle = MUTED;
+      c.fillText(label, px + size / 2, y + size + 28);
+    });
+  }
+
   function stamp() {
     const d = new Date();
     const p = (n) => String(n).padStart(2, "0");
@@ -247,15 +323,15 @@ window.Capture = (() => {
     const c = card.getContext("2d");
     background(c);
     const sky = window.Hud.skyNow();
-    const geo = $("geometry");
-    const picture = geo && !geo.hidden && geo.width > 0 ? geo : null;
+    const picture = haveStill ? still : null;
     const yours = { solid: ($("rows-form").children[1] || {}).textContent || "" };
 
     skyRing(c, sky);
     geometry(c, picture, yours);
 
     // the details of the chart (left) and of the geometry (right)
-    let y = heading(c, $("card-name").textContent ? $("card-name").textContent.toUpperCase() : sky.personal ? "YOUR CHART" : "THE SKY NOW", 40, 140);
+    // the name of the visitor is not on the card: the picture is saved on the computer of the exhibition
+    let y = heading(c, sky.personal ? "YOUR CHART" : "THE SKY NOW", 40, 140);
     c.direction = "ltr";
     if ($("rows-you").children.length) {
       y = rows(c, "rows-you", 40, y, COLUMN);
@@ -269,6 +345,9 @@ window.Capture = (() => {
     }
     y = heading(c, "GEOMETRY", W - 40 - COLUMN, 140);
     rows(c, "rows-form", W - 40 - COLUMN, y, COLUMN);
+
+    breath(c, 40, 570);
+    colours(c, W - 40 - COLUMN, 570);
 
     // the bars at the top and the bottom
     c.font = "30px " + FONT;
@@ -351,6 +430,16 @@ window.Capture = (() => {
         // the font is not important. the page font stays.
       }
     }
+    // ask for one picture of TouchDesigner. if none comes (it is not running), the card has no picture.
+    haveStill = false;
+    await new Promise((resolve) => {
+      const timer = setTimeout(resolve, 450);
+      wanted = () => {
+        clearTimeout(timer);
+        resolve();
+      };
+    });
+    wanted = null;
     makeCard();
     layer.hidden = false;
     stage.classList.add("is-capturing");
@@ -389,5 +478,5 @@ window.Capture = (() => {
     if (e.target === layer) close();
   });
 
-  return { take, close, isOpen: () => !layer.hidden };
+  return { take, close, frame, isOpen: () => !layer.hidden };
 })();

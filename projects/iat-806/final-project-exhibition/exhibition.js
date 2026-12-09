@@ -821,7 +821,10 @@
         const words = x < 1 ? "LOADING YOUR GEOMETRY " + Math.floor(x * 20) * 5 + "%" : "YOUR GEOMETRY: LIVE";
         if (statusEl.textContent !== words) setStatus(words, true);
       },
-      drawn: countGeometry,
+      drawn(now) {
+        countGeometry(now);
+        window.Capture.frame(geoView); // the capture asks for a copy of the picture just drawn (capture.js)
+      },
       none(why) {
         showPicture(false, why === "moved" ? "Open In Another Window" : "Need TD Engine Running");
         setStatus("YOUR MANTRA: LIVE", true);

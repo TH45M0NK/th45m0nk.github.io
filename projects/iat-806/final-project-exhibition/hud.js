@@ -157,6 +157,18 @@ window.Hud = (() => {
 
   // the breath and the stillness, only as two quiet words
   let air = null;
+  // the breath of the last 40 seconds, ten times a second, for the capture card (capture.js).
+  // it is forgotten when the visitor leaves (clear)
+  const trace = [];
+  function breath(b) {
+    air = b;
+    if (!b) return;
+    const now = performance.now();
+    if (trace.length && now - trace[trace.length - 1].t < 100) return;
+    trace.push({ t: now, value: b.value, calm: b.calm });
+    while (trace.length && now - trace[0].t > 40000) trace.shift();
+  }
+
   const say = (id, words) => $(id).textContent !== words && ($(id).textContent = words);
 
   let lastDraw = 0;
@@ -301,11 +313,12 @@ window.Hud = (() => {
 
   function clear() {
     live = null;
+    trace.length = 0;
     $("panel-you").hidden = $("panel-form").hidden = $("reading").hidden = $("again").hidden = true;
     for (const id of ["card-name", "card-note", "reading", "letters", "rows-you", "rows-form", "rows-voice"]) $(id).textContent = "";
     sky();
   }
 
   sky();
-  return { sky, skyNow, frame, visitor, sing, open, clear, live: (m) => (live = m), breath: (b) => (air = b) };
+  return { sky, skyNow, frame, visitor, sing, open, clear, live: (m) => (live = m), breath, breathTrace: () => trace.slice() };
 })();
