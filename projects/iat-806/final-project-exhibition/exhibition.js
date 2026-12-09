@@ -665,6 +665,7 @@
   const resetBtn = document.getElementById("reset");
   const soundBtn = document.getElementById("sound");
   const micBtn = document.getElementById("mic");
+  const captureBtn = document.getElementById("capture-btn");
   const engineNote = document.getElementById("engine-note");
 
   // the picture, or a note in its place
@@ -682,6 +683,8 @@
     resetBtn.hidden = !open;
     soundBtn.hidden = !open;
     micBtn.hidden = !open;
+    captureBtn.hidden = !open;
+    if (!open) window.Capture.close();
     quiet(open);
   }
 
@@ -862,6 +865,9 @@
 
   micBtn.addEventListener("click", () => window.GeometryLive.nextMic());
 
+  // the screen capture (capture.js): a flash and a card of your sky, your chart and your geometry
+  captureBtn.addEventListener("click", () => window.Capture.take());
+
   camBtn.addEventListener("click", () => {
     if (camera.stream) stopCamera(true);
     else startCamera(false);
@@ -872,16 +878,18 @@
     else if (stage.requestFullscreen) stage.requestFullscreen();
   });
 
-  // the keys: R reset, S sound, M microphone for the breath, C camera, F full screen, L learn the empty room again (when the light changed).
+  // the keys: R reset, S sound, M microphone for the breath, P capture, C camera, F full screen, L learn the empty room again (when the light changed).
   // while somebody is typing, only Escape works: it is the reset of the form
   window.addEventListener("keydown", (e) => {
     if (e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
+    if (e.key === "Escape" && window.Capture.isOpen()) return window.Capture.close();
     if (e.key === "Escape" && !intro.hidden) return reset();
     if (e.target.closest && e.target.closest("input, select")) return;
     // the place of the key counts, so it also works with a Persian keyboard
     if (e.code === "KeyR") reset();
     else if (e.code === "KeyS" && world.open) soundBtn.click();
     else if (e.code === "KeyM" && world.open) micBtn.click();
+    else if (e.code === "KeyP" && world.open) captureBtn.click();
     else if (e.code === "KeyC") camBtn.click();
     else if (e.code === "KeyF") fullBtn.click();
     else if (e.code === "KeyL" && !world.open) {

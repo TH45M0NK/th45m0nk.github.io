@@ -97,6 +97,12 @@ window.Hud = (() => {
   }
   const norm = (d) => ((d % 360) + 360) % 360;
 
+  // what the ring shows right now (the capture, capture.js, draws the same ring on its card)
+  let shownSky = { personal: false, moon: null };
+  function skyNow() {
+    return { ...shownSky, planets: marks.filter((m) => m.now !== null).map((m) => ({ name: m.name, short: SHORT[m.name], lon: m.now })) };
+  }
+
   // show a chart on the ring. without one: the sky of this moment
   function sky(chart, lagna) {
     if (typeof Jyotish === "undefined" || typeof Astronomy === "undefined") return;
@@ -119,6 +125,7 @@ window.Hud = (() => {
       m.way = norm(goal - m.now + 180) - 180; // the shorter way round
     }
     const moon = chart.planets.find((p) => p.name === "Moon");
+    shownSky = { personal, moon: personal ? { sign: moon.sign, nakshatra: moon.nakshatraIndex } : null };
     signText.forEach((t, i) => t.classList.toggle("is-on", personal && i === moon.sign));
     nakArc.setAttribute("d", personal ? arc((moon.nakshatraIndex * 360) / 27 + 0.6, ((moon.nakshatraIndex + 1) * 360) / 27 - 0.6, 412) : "");
     $("sky-words").textContent = personal ? "THE SKY OF YOUR BIRTH" : "THE SKY NOW";
@@ -300,5 +307,5 @@ window.Hud = (() => {
   }
 
   sky();
-  return { sky, frame, visitor, sing, open, clear, live: (m) => (live = m), breath: (b) => (air = b) };
+  return { sky, skyNow, frame, visitor, sing, open, clear, live: (m) => (live = m), breath: (b) => (air = b) };
 })();

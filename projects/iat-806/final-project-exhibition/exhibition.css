@@ -943,3 +943,103 @@ body.project main.exhibition h1 {
     animation: none;
   }
 }
+
+
+/* ---- the screen capture: a flash, then the card ---- */
+.capture-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 20;
+  background: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.capture-flash.is-on {
+  animation: capture-flash 0.32s steps(5) forwards;
+}
+
+@keyframes capture-flash {
+  from {
+    opacity: 0.9;
+  }
+  to {
+    opacity: 0;
+  }
+}
+
+.capture {
+  position: absolute;
+  inset: 0;
+  z-index: 19;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.7rem;
+  background: rgba(0, 0, 0, 0.82);
+  font-family: var(--font-display);
+}
+
+/* the "capture" card shows on top of the quiet display. the card itself is the same size on every screen */
+.capture-view {
+  width: min(92cqw, calc((100cqh - 9rem) * 35 / 22));
+  aspect-ratio: 35 / 22;
+  image-rendering: pixelated;
+  border: 1px solid var(--muted);
+  background: #000;
+}
+
+.capture-title {
+  margin: 0;
+  font-size: clamp(1rem, 2.6cqmin, 1.8rem);
+  letter-spacing: 0.1em;
+  color: var(--accent);
+  animation: cursor-blink 1.1s steps(1) infinite;
+}
+
+.capture-buttons {
+  display: flex;
+  gap: 1.6rem;
+}
+
+.capture .corner {
+  position: absolute;
+  width: 2.4rem;
+  height: 2.4rem;
+  border: 0 solid var(--accent);
+}
+
+.capture .corner.is-tl {
+  top: 1rem;
+  left: 1rem;
+  border-width: 3px 0 0 3px;
+}
+
+.capture .corner.is-tr {
+  top: 1rem;
+  right: 1rem;
+  border-width: 3px 3px 0 0;
+}
+
+.capture .corner.is-bl {
+  bottom: 1rem;
+  left: 1rem;
+  border-width: 0 0 3px 3px;
+}
+
+.capture .corner.is-br {
+  bottom: 1rem;
+  right: 1rem;
+  border-width: 0 3px 3px 0;
+}
+
+.capture[hidden] {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .capture-title {
+    animation: none;
+  }
+}
