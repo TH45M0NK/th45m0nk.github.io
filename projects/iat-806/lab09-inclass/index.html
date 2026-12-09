@@ -122,7 +122,7 @@
       <h1>Lab 09 — AI Personality [in-class]</h1>
       <p class="tagline">two AIs, two personalities, one subject · OpenRouter</p>
 
-      <p>Paste your own OpenRouter key, pick a subject and give each debater a personality. Debater A argues for the subject, debater B argues against. Press start and they talk for a round (5 messages each). Then you can say something to both of them and they go another round, or you can reset everything. The key stays in your browser and is not saved anywhere.</p>
+      <p>Paste your own OpenRouter key, pick a subject and give each debater a personality. Debater A argues for the subject, debater B argues against. Press start and they talk for a round (5 messages each). Then you can say something to both of them and they go another round, or you can reset everything. Each debater can be a different AI: type the name of an OpenRouter model under its personality, or leave it empty for the usual one. The key stays in your browser and is not saved anywhere.</p>
 
       <input
         id="key"
@@ -135,10 +135,12 @@
         <div>
           <label for="personalityA">debater A (for)</label>
           <input id="personalityA" placeholder="a personality, for example: a grumpy pirate" />
+          <input id="modelA" placeholder="model (optional)" autocomplete="off" spellcheck="false" />
         </div>
         <div>
           <label for="personalityB">debater B (against)</label>
           <input id="personalityB" placeholder="a personality, for example: an overexcited poet" />
+          <input id="modelB" placeholder="model (optional)" autocomplete="off" spellcheck="false" />
         </div>
       </div>
 
