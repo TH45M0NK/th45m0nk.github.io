@@ -4,6 +4,7 @@
 // and they go another round, or you can reset everything.
 
 const API_URL = "https://openrouter.ai/api/v1/chat/completions";
+// the model both debaters use, unless you type another model name for one of them
 const MODEL = "nvidia/nemotron-3.5-super-vl:free";
 
 // how many messages each debater says in one round
@@ -13,6 +14,8 @@ const MESSAGES_PER_ROUND = 5;
 const keyBox = document.querySelector("#key");
 const topicBox = document.querySelector("#topic");
 const personalityBoxes = { A: document.querySelector("#personalityA"), B: document.querySelector("#personalityB") };
+const modelBoxes = { A: document.querySelector("#modelA"), B: document.querySelector("#modelB") };
+modelBoxes.A.placeholder = modelBoxes.B.placeholder = MODEL;
 const startButton = document.querySelector("#start");
 const stopButton = document.querySelector("#stop");
 const resetButton = document.querySelector("#reset");
@@ -55,7 +58,12 @@ function start() {
   }
   transcript = [];
   log.textContent = "";
-  debate = { topic, personalities: { A: personalityA, B: personalityB } };
+  // each debater can be a different AI: type its OpenRouter model name. empty means the usual model.
+  debate = {
+    topic,
+    personalities: { A: personalityA, B: personalityB },
+    models: { A: modelBoxes.A.value.trim() || MODEL, B: modelBoxes.B.value.trim() || MODEL },
+  };
   messagesLeft = MESSAGES_PER_ROUND * 2;
   runRound();
 }
@@ -99,7 +107,7 @@ async function runRound() {
     thinking.classList.add("thinking");
     try {
       controller = new AbortController();
-      const text = await chat(buildPrompt(who), keyBox.value.trim(), controller.signal);
+      const text = await chat(buildPrompt(who), keyBox.value.trim(), debate.models[who], controller.signal);
       thinking.remove();
       transcript.push({ who, text });
       addBubble(who, text);
@@ -148,7 +156,7 @@ ${said ? "What was said so far:\n" + said : "Nothing was said yet, so you speak 
 Now write your next message.`;
 }
 
-async function chat(prompt, key, signal) {
+async function chat(prompt, key, model, signal) {
   // the free models are sometimes busy (error 429). we wait a little and try again, 2 times.
   for (let attempt = 0; attempt < 3; attempt++) {
     const response = await fetch(API_URL, {
@@ -159,7 +167,7 @@ async function chat(prompt, key, signal) {
         "Content-Type": "application/json",
       },
       body: JSON.stringify({
-        model: MODEL,
+        model,
         messages: [{ role: "user", content: prompt }],
       }),
     });
@@ -190,6 +198,7 @@ function addBubble(who, text) {
   bubble.className = "bubble " + who.toLowerCase();
   const name = document.createElement("strong");
   name.textContent = who === "MODERATOR" ? "you" : "debater " + who.toLowerCase() + (debate ? " · " + debate.personalities[who] : "");
+  if (who !== "MODERATOR" && debate && debate.models.A !== debate.models.B) name.textContent += " · " + debate.models[who]; // only when the two are different AIs
   const words = document.createElement("p");
   words.textContent = text; // textContent, so nothing the AI writes can change the page
   bubble.append(name, words);
@@ -206,7 +215,7 @@ function setStatus(words) {
 function setRunning(on) {
   running = on;
   const started = debate !== null;
-  for (const box of [keyBox, topicBox, personalityBoxes.A, personalityBoxes.B]) box.disabled = on || started;
+  for (const box of [keyBox, topicBox, personalityBoxes.A, personalityBoxes.B, modelBoxes.A, modelBoxes.B]) box.disabled = on || started;
   startButton.hidden = started;
   stopButton.hidden = !on;
   resetButton.hidden = !started;
