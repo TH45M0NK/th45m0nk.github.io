@@ -285,7 +285,7 @@ window.Capture = (() => {
     c.textAlign = "center";
     c.fillStyle = MUTED;
     c.font = "24px " + FONT;
-    c.fillText(sky.personal ? "THE SKY OF YOUR BIRTH  ·  YOUR GEOMETRY" : "THE SKY NOW", CX, H - 28);
+    c.fillText(sky.personal ? "THE SKY OF YOUR BIRTH  ·  YOUR GEOMETRY" : "THE SKY NOW", CX, H - 12);
     // the corners of a viewfinder
     c.strokeStyle = ACCENT;
     c.lineWidth = 4;
