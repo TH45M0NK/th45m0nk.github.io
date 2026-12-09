@@ -85,9 +85,11 @@ function onYouTubeIframeAPIReady() {
       playsinline: 1,
       controls: 0,
       disablekb: 1,
+      origin: window.location.origin, // tells YouTube which site is asking (helps when running locally)
       autoplay: 1,
     },
     events: {
+      onError: (e) => console.warn("YouTube player error " + e.data + " (153 or 150/101 means this address is not allowed to play it)"),
       onReady: (event) => {
         isPlayerReady = true;
         event.target.setVolume(100);
