@@ -12,6 +12,16 @@ let moveStep = 5;
 let prevAttractX = null;
 let prevAttractY = null;
 
+// A second focus point follows the mouse while it is on the sketch.
+// The key point (WASD) is warm yellow, the mouse point is icy blue.
+let mouseOver = false;
+let mouseFocusOn = false; // the mouse point is only there while the mouse is over the sketch
+let mouseFocusX = 0;
+let mouseFocusY = 0;
+let prevMouseFocusX = null;
+let prevMouseFocusY = null;
+let prevMouseFocusOn = false;
+
 let keys = {
   w: false,
   a: false,
@@ -53,7 +63,9 @@ let lastBeatFrame = -100;
 // --- end audio-reactive additions ---
 
 async function setup() {
-  createCanvas(512, 512);
+  const canvas = createCanvas(512, 512);
+  canvas.elt.addEventListener("mouseenter", () => (mouseOver = true));
+  canvas.elt.addEventListener("mouseleave", () => (mouseOver = false));
   background(16);
   noStroke();
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
@@ -96,14 +108,28 @@ function draw() {
   attractX = constrain(attractX, 0, width);
   attractY = constrain(attractY, 0, height);
 
-  // Only redo the distance/speed/color math when the point actually moved
-  let attractMoved = attractX !== prevAttractX || attractY !== prevAttractY;
+  // the second focus point follows the mouse
+  mouseFocusOn = mouseOver;
+  if (mouseFocusOn) {
+    mouseFocusX = constrain(mouseX, 0, width);
+    mouseFocusY = constrain(mouseY, 0, height);
+  }
+
+  // Only redo the distance/speed/color math when a point actually moved
+  let attractMoved =
+    attractX !== prevAttractX ||
+    attractY !== prevAttractY ||
+    mouseFocusOn !== prevMouseFocusOn ||
+    (mouseFocusOn && (mouseFocusX !== prevMouseFocusX || mouseFocusY !== prevMouseFocusY));
   if (attractMoved) {
     for (let ball of balls) {
       ball.updateAttraction();
     }
     prevAttractX = attractX;
     prevAttractY = attractY;
+    prevMouseFocusOn = mouseFocusOn;
+    prevMouseFocusX = mouseFocusX;
+    prevMouseFocusY = mouseFocusY;
   }
 
   for (let ball of balls) {
@@ -169,6 +195,7 @@ function detectBeat() {
     frameCount - lastBeatFrame > beatCooldown
   ) {
     ripples.push(new Ripple(attractX, attractY));
+    if (mouseFocusOn) ripples.push(new Ripple(mouseFocusX, mouseFocusY, [150, 225, 255]));
     lastBeatFrame = frameCount;
   }
 
@@ -177,11 +204,12 @@ function detectBeat() {
 }
 
 class Ripple {
-  constructor(x, y) {
+  constructor(x, y, tint) {
     this.x = x;
     this.y = y;
     this.radius = 0;
     this.alpha = 255;
+    this.tint = tint || [255, 255, 255]; // white for the key point, icy blue for the mouse point
   }
 
   update() {
@@ -196,7 +224,7 @@ class Ripple {
   show() {
     push();
     noFill();
-    stroke(255, this.alpha);
+    stroke(this.tint[0], this.tint[1], this.tint[2], this.alpha);
     strokeWeight(2);
     circle(this.x, this.y, this.radius * 2);
     pop();
@@ -222,30 +250,55 @@ class Ball {
     this.cb = 0;
   }
 
-  // Recomputes everything that depends on the attraction point's position.
-  // Only called when that point has actually moved.
+  // Recomputes everything that depends on the focus points' positions.
+  // Only called when a point has actually moved.
+  // Each point pulls with a weight from 1 (right on it) to 0 (outside its radius).
+  // The nearer point decides how strongly the ball is pulled and how fast it jitters;
+  // when both reach the ball, it is pulled toward the two of them, in proportion.
   updateAttraction() {
     let dx = attractX - this.baseX;
     let dy = attractY - this.baseY;
     let d = Math.sqrt(dx * dx + dy * dy);
+    let w1 = 1 - d / attractionRadius;
+    if (w1 < 0) w1 = 0;
 
-    let t = d / attractionRadius;
-    if (t > 1) t = 1; // d is never negative, so this replaces constrain(t, 0, 1)
+    let dx2 = 0;
+    let dy2 = 0;
+    let w2 = 0;
+    if (mouseFocusOn) {
+      dx2 = mouseFocusX - this.baseX;
+      dy2 = mouseFocusY - this.baseY;
+      let d2 = Math.sqrt(dx2 * dx2 + dy2 * dy2);
+      w2 = 1 - d2 / attractionRadius;
+      if (w2 < 0) w2 = 0;
+    }
+
+    let strongest = w1 > w2 ? w1 : w2;
+    let t = 1 - strongest; // 0 right on a point, 1 far from both
 
     this.speedMultiplier = 8 - 7.5 * t; // same as map(t, 0, 1, 8, 0.5)
 
-    if (d < attractionRadius) {
-      let pull = (1 - d / attractionRadius) * 0.8; // same as map(...) then *0.8
-      this.targetX = this.baseX + dx * pull;
-      this.targetY = this.baseY + dy * pull;
+    if (strongest > 0) {
+      let pull = strongest * 0.8;
+      let total = w1 + w2;
+      this.targetX = this.baseX + ((dx * w1 + dx2 * w2) / total) * pull;
+      this.targetY = this.baseY + ((dy * w1 + dy2 * w2) / total) * pull;
     } else {
       this.targetX = this.baseX;
       this.targetY = this.baseY;
     }
 
-    // Manual color lerp: R stays 255 the whole way, G and B rise toward 255
-    this.cg = 221 + (255 - 221) * t;
-    this.cb = 0 + 255 * t;
+    // Color: far from both = white. Near the key point it goes warm yellow (as before),
+    // near the mouse point it goes icy blue.
+    let m1 = w1;
+    let m2 = w2;
+    if (w1 + w2 > 1) {
+      m1 = w1 / (w1 + w2);
+      m2 = w2 / (w1 + w2);
+    }
+    this.cr = 255 + (150 - 255) * m2;
+    this.cg = 255 + (221 - 255) * m1 + (225 - 255) * m2;
+    this.cb = 255 + (0 - 255) * m1;
   }
 
   change(byHowMuch) {

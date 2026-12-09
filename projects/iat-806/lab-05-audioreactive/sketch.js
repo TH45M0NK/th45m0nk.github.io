@@ -10,11 +10,13 @@ let rippleB = 0;
 let balls = [];
 let numberOfBalls = 7000;
 // ...rest of the file unchanged
-let ballScale = 1.1; // 1 = original size, 2 = double, 3 = triple, etc.
+let baseBallScale = 1.1; // 1 = original size, 2 = double, 3 = triple, etc.
+let ballScale = baseBallScale; // the size of the bigger copy of each ball; the high notes make it sparkle
 
 // Attraction point: starts at the center
 let attractX, attractY;
-let attractionRadius = 200;
+let baseAttractionRadius = 200;
+let attractionRadius = baseAttractionRadius; // the bass makes it swell a little
 let moveStep = 5;
 
 // Remember the point's last position so we can tell when it actually moved
@@ -64,6 +66,12 @@ let minBass = 0.01; // ignore near-silence
 let beatCooldownMs = 250; // minimum time between ripples
 let avgBass = 0;
 let lastBeatTime = 0;
+
+// The music also moves the balls between beats
+let bassEnergy = 0; // 0 to 1, jumps on every bass hit and settles down: the focus swells with it
+let avgTreble = 0;
+let sparkle = 0; // 0 to 1, follows the high notes: the bigger copy of each ball grows with it
+let prevAttractionRadius = null;
 
 // Ripple-through-the-balls settings
 let rippleSpeed = 6; // how fast the wave expands (px per frame)
@@ -116,19 +124,27 @@ function draw() {
   attractX = constrain(attractX, 0, width);
   attractY = constrain(attractY, 0, height);
 
-  // Only redo the distance/speed/color math when the point actually moved
-  let attractMoved = attractX !== prevAttractX || attractY !== prevAttractY;
+  // --- Audio-reactive additions ---
+  // Listen first: the bass can change the size of the focus, so this comes before the check below
+  detectBeat();
+  // --- end audio-reactive additions ---
+
+  // Only redo the distance/speed/color math when the point actually moved (or the focus swelled)
+  let attractMoved =
+    attractX !== prevAttractX ||
+    attractY !== prevAttractY ||
+    Math.abs(attractionRadius - prevAttractionRadius) > 0.5;
   if (attractMoved) {
     for (let ball of balls) {
       ball.updateAttraction();
     }
     prevAttractX = attractX;
     prevAttractY = attractY;
+    prevAttractionRadius = attractionRadius;
   }
 
   // --- Audio-reactive additions ---
   // Update the waves BEFORE the balls, so each ball sees this frame's wave positions
-  detectBeat();
 
   for (let i = ripples.length - 1; i >= 0; i--) {
     ripples[i].update();
@@ -176,13 +192,12 @@ function setupAudioAnalysis() {
   freqData = new Float32Array(analyser.frequencyBinCount);
 }
 
-// Average strength of the 20–150 Hz band, as a linear level (roughly 0–1)
-function getBassLevel() {
-  analyser.getFloatFrequencyData(freqData); // values in decibels
-
+// Average strength of a band of the spectrum, as a linear level (roughly 0–1).
+// freqData has to be fresh: getBassLevel() refreshes it.
+function bandLevel(lowHz, highHz) {
   let binHz = audioCtx.sampleRate / analyser.fftSize;
-  let startBin = Math.max(1, Math.floor(bassLowHz / binHz));
-  let endBin = Math.ceil(bassHighHz / binHz);
+  let startBin = Math.max(1, Math.floor(lowHz / binHz));
+  let endBin = Math.min(freqData.length - 1, Math.ceil(highHz / binHz));
 
   let sum = 0;
   for (let i = startBin; i <= endBin; i++) {
@@ -191,11 +206,33 @@ function getBassLevel() {
   return sum / (endBin - startBin + 1);
 }
 
+// Average strength of the 20–150 Hz band
+function getBassLevel() {
+  analyser.getFloatFrequencyData(freqData); // values in decibels
+  return bandLevel(bassLowHz, bassHighHz);
+}
+
 function detectBeat() {
-  if (!analyser || audioEl.paused) return;
+  if (!analyser || audioEl.paused) {
+    // no music: everything settles back to normal
+    bassEnergy *= 0.9;
+    sparkle *= 0.9;
+    attractionRadius = baseAttractionRadius * (1 + 0.35 * bassEnergy);
+    ballScale = baseBallScale + 0.5 * sparkle;
+    return;
+  }
 
   let bass = getBassLevel();
+  let treble = bandLevel(2000, 8000);
   let now = millis();
+
+  // How far the bass and the high notes are above their recent average, from 0 to 1
+  let bassPulse = avgBass > 0.0001 ? constrain((bass / avgBass - 1) / 1.2, 0, 1) : 0;
+  let treblePulse = avgTreble > 0.0001 ? constrain((treble / avgTreble - 1) / 1.5, 0, 1) : 0;
+  bassEnergy = Math.max(bassEnergy * 0.9, bassPulse);
+  sparkle = Math.max(sparkle * 0.88, treblePulse);
+  attractionRadius = baseAttractionRadius * (1 + 0.35 * bassEnergy);
+  ballScale = baseBallScale + 0.5 * sparkle;
 
   // A beat = the bass suddenly jumps above its recent average
   if (
@@ -203,19 +240,23 @@ function detectBeat() {
     bass > avgBass * beatThreshold &&
     now - lastBeatTime > beatCooldownMs
   ) {
-    ripples.push(new Ripple(attractX, attractY));
+    // a harder hit sends a stronger wave
+    let power = constrain(1 + (bass / (avgBass * beatThreshold) - 1) * 1.5, 0.8, 2);
+    ripples.push(new Ripple(attractX, attractY, power));
     lastBeatTime = now;
   }
 
-  // Slowly-updating running average of the bass level
+  // Slowly-updating running averages
   avgBass = avgBass * 0.95 + bass * 0.05;
+  avgTreble = avgTreble * 0.95 + treble * 0.05;
 }
 
 // An invisible expanding ring. Balls inside its band get pushed and lit up.
 class Ripple {
-  constructor(x, y) {
+  constructor(x, y, power) {
     this.x = x;
     this.y = y;
+    this.power = power || 1; // 1 = a normal hit, more = a harder one
     this.radius = 0;
     this.alpha = 255;
     this.update(); // compute the band bounds right away
@@ -324,7 +365,7 @@ class Ball {
 
       // 1 at the center of the band, fading to 0 at its edges
       let falloff = 1 - Math.abs(d - rp.radius) / rippleWidth;
-      let force = falloff * rp.strength * ripplePush;
+      let force = falloff * rp.strength * ripplePush * rp.power;
 
       this.x += (dx / d) * force;
       this.y += (dy / d) * force;

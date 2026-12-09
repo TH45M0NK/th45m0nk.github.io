@@ -42,6 +42,8 @@ class Ball {
     this.cr = red(c);
     this.cg = green(c);
     this.cb = blue(c);
+    // every ball breathes a little out of step with the others
+    this.breathPhase = random(TWO_PI);
   }
   change(byHowMuch) {
     this.changeSize(byHowMuch);
@@ -59,14 +61,22 @@ class Ball {
     this.x += random(-byHowMuch, byHowMuch);
     this.y += random(-byHowMuch, byHowMuch);
   }
+  // a slow, small breath: the ball swells and shrinks by about a quarter. The breath rolls across
+  // the picture like a wave, and each ball is a little out of step with its neighbors.
+  breathe() {
+    let wave = frameCount * 0.06 - (this.x + this.y) * 0.012 + this.breathPhase * 0.25;
+    return this.r * (1 + 0.25 * sin(wave));
+  }
+
   // methods. Function that are defined to a class.
   show() {
+    let size = this.breathe();
     if (GpuDiscs.ready) {
       // 1 = the thin black outline p5 draws around every circle by default
-      GpuDiscs.disc(this.x, this.y, this.r, this.cr, this.cg, this.cb, 255, 1);
+      GpuDiscs.disc(this.x, this.y, size, this.cr, this.cg, this.cb, 255, 1);
       return;
     }
     fill(this.color);
-    circle(this.x, this.y, this.r);
+    circle(this.x, this.y, size);
   }
 }
