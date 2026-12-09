@@ -107,20 +107,40 @@ class flirtyBall extends Ball {
     super(x, y, fillColor, r);
     this.emojiText = "😋";
     this.sizeMultiplier = 1;
+    this.boost = 0; // 0 to 1: how much sound or movement makes the emoji stronger (less see-through)
   }
 
   respond(active) {
+    // how loud is the sound in this ball's part of the screen (low on the left, high on the right),
+    // and how much is moving where it is?
+    let band = constrain(floor((this.x / width) * MIC_BANDS), 0, MIC_BANDS - 1);
+    let sound = micBands[band];
+    let motion = MotionField.at(this.x, this.y, width, height);
+
+    // the emoji changes with what is happening: sound first, then movement, then calm
+    if (sound > 0.5) this.emojiText = "🤯";
+    else if (sound > 0.2) this.emojiText = "😮";
+    else if (motion > 0.55) this.emojiText = "🤪";
+    else if (motion > 0.25) this.emojiText = "😜";
+    else this.emojiText = "😋";
+
+    this.boost = max(sound, motion * 0.6);
+
     if (active) {
       this.sizeMultiplier = 4;
+    } else if (sound > 0.2) {
+      // a sound makes the emoji show up even where nobody stands
+      this.sizeMultiplier = 1.5 + 3 * sound;
     } else {
       this.sizeMultiplier = 0.1;
     }
   }
   show() {
-    if (GpuDiscs.ready && emojiSprite >= 0) {
+    let sprite = emojiSprites[this.emojiText];
+    if (GpuDiscs.ready && sprite >= 0) {
       // the emoji picture was made with text size 100 on a 128 wide picture, so 1.28 x the text size
       let s = this.r * this.sizeMultiplier * 1.28;
-      GpuDiscs.sprite(emojiSprite, this.x, this.y, s, s, lastFillAlpha);
+      GpuDiscs.sprite(sprite, this.x, this.y, s, s, min(1, lastFillAlpha + this.boost * 0.6));
       return;
     }
     textSize(this.r * this.sizeMultiplier);

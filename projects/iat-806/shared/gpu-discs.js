@@ -18,7 +18,7 @@
 (function (global) {
   const STRIDE = 12; // floats per ball: x y halfW halfH  r g b a  kind layer stroke radius
   const SPRITE_SIZE = 128; // every picture is stored at 128 x 128
-  const MAX_SPRITES = 4;
+  const MAX_SPRITES = 8;
 
   const VERT = `#version 300 es
 layout(location = 0) in vec2 corner;
