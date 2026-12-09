@@ -48,6 +48,10 @@ async function setup() {
   const canvas = createCanvas(800, 600);
   canvas.parent("sketch-holder");
 
+  // the picture is a screen of big pixels (see pixel-screen.js), and the body is filled with falling code (matrix-rain.js)
+  PixelScreen.setup();
+  MatrixRain.setup();
+
   bodySegmentation = await ml5.bodySegmentation("SelfieSegmentation", options);
 
   // Create the video
@@ -66,9 +70,18 @@ function draw() {
   // BodyMask reads the new camera mask (mirrored, with less flicker)
   BodyMask.update(segmentation ? segmentation.mask : null, width, height);
 
-  if (segmentation && measureOutline()) {
+  let dt = deltaTime / 1000;
+  let somebody = segmentation && measureOutline();
+
+  // the screen starts a new frame. the feedback loop grows out from the middle of your body.
+  PixelScreen.begin(dt, somebody ? centerX : width / 2, somebody ? centerY : height / 2);
+
+  if (somebody) {
     updateBalls();
-    drawOutline();
+    // the more complex your outline, the more code falls inside your body
+    MatrixRain.update(dt, 0.25 + complexity * 0.75);
+    MatrixRain.draw(isBody);
+    drawOutline(dt);
     drawLinks();
     for (let ball of balls) {
       ball.update();
@@ -78,6 +91,9 @@ function draw() {
     // nobody there, so no geometry
     balls = [];
   }
+
+  // paints the screen: the pixels, the feedback, the glitch
+  PixelScreen.end(millis());
 
   showWords();
   showButton();
@@ -171,30 +187,39 @@ function updateBalls() {
   }
 }
 
-// the outline of your body
-function drawOutline() {
-  noFill();
-  stroke(255);
-  strokeWeight(1.6);
-  beginShape();
+// the outline of your body, made of pixels.
+// a few times a second it is also drawn on the trail, and the feedback loop (pixel-screen.js)
+// makes that copy grow, turn and fade away, so the outline leaves echoes.
+let echoTimer = 0;
+function drawOutline(dt) {
+  echoTimer += dt;
+  let echo = echoTimer > 0.07;
+  if (echo) echoTimer = 0;
   for (let i = 0; i < numRays; i++) {
-    let angle = (TWO_PI * i) / numRays;
-    vertex(centerX + cos(angle) * radii[i], centerY + sin(angle) * radii[i]);
+    let j = (i + 1) % numRays;
+    let a = (TWO_PI * i) / numRays;
+    let b = (TWO_PI * j) / numRays;
+    PixelScreen.line(
+      centerX + cos(a) * radii[i],
+      centerY + sin(a) * radii[i],
+      centerX + cos(b) * radii[j],
+      centerY + sin(b) * radii[j],
+      1,
+      echo,
+    );
   }
-  endShape(CLOSE);
 }
 
 // every ball is joined to the balls next to it. when it is complex, it is also joined to the ones further away.
 // a link only stays if all of it is inside your body. if it goes outside, we skip it.
 function drawLinks() {
+  // the lines are made of pixels, and little lights run along them, like data in a wire.
   let reach = 1 + floor(complexity * (balls.length / 2 - 1));
-  stroke(255, 170);
-  strokeWeight(4);
   for (let i = 0; i < balls.length; i++) {
     for (let step = 1; step <= reach; step++) {
       let other = balls[(i + step) % balls.length];
       if (isInside(balls[i], other)) {
-        line(balls[i].x, balls[i].y, other.x, other.y);
+        PixelScreen.line(balls[i].x, balls[i].y, other.x, other.y, 0.7, false, true, millis());
       }
     }
   }
@@ -221,33 +246,36 @@ function giveScore() {
   if (!found.includes(level)) {
     found.push(level);
     score += level.points;
+    // a new geometry: the screen glitches. the more complex the geometry, the bigger the glitch.
+    PixelScreen.glitch(min(1, 0.45 + levels.indexOf(level) * 0.15));
   }
 }
 
 function showWords() {
   noStroke();
   fill(255);
-  textFont("sans-serif");
-  textSize(11);
+  textFont("VT323");
+  textSize(24);
   textAlign(LEFT, TOP);
-  text("SCORE " + nf(score, 5), 20, 20);
+  text("SCORE " + nf(score, 5), 20, 14);
   if (balls.length > 0) {
     text(currentLevel().name.toUpperCase() + "  " + balls.length, 20, 38);
   } else {
     text("STEP IN FRONT OF THE CAMERA", 20, 38);
   }
   // to set simpleAt and complexAt, uncomment this and look at the number
-  //text("JAGGED " + nf(jagged, 1, 2), 20, 56);
+  //text("JAGGED " + nf(jagged, 1, 2), 20, 62);
 }
 
 function showButton() {
-  noFill();
   stroke(255, 180);
   strokeWeight(1);
+  fill(0, 200);
   rect(buttonX, buttonY, buttonW, buttonH, 14);
   noStroke();
   fill(255);
-  textSize(9);
+  textFont("VT323");
+  textSize(18);
   textAlign(CENTER, CENTER);
   text("RESET", buttonX + buttonW / 2, buttonY + buttonH / 2);
 }

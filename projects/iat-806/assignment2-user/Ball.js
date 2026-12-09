@@ -35,11 +35,9 @@ class Ball {
     this.y = lerp(this.y, this.targetY, 0.2);
   }
 
+  // a corner is a little block of pixels with a soft square around it (see pixel-screen.js)
   show() {
-    noStroke();
-    fill(red(this.fillColor), green(this.fillColor), blue(this.fillColor), 55);
-    circle(this.x, this.y, this.r * 3);
-    fill(this.fillColor);
-    circle(this.x, this.y, this.r);
+    PixelScreen.block(this.x, this.y, 7, 0.22);
+    PixelScreen.block(this.x, this.y, 3, 1);
   }
 }
