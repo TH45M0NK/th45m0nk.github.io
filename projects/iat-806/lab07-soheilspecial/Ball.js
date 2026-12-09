@@ -111,6 +111,15 @@ class flirtyBall extends Ball {
     super(x, y, fillColor, r);
     this.emojiText = "🤢";
     this.sizeMultiplier = random(1, 2);
+    // face mode: which part of the face this emoji follows, and which point of it
+    let pick = random();
+    this.facePart = pick < 0.3 ? "lips" : pick < 0.5 ? "leftEye" : pick < 0.7 ? "rightEye" : pick < 0.8 ? "leftEyebrow" : pick < 0.9 ? "rightEyebrow" : "faceOval";
+    this.faceIndex = floor(random(1000));
+    this.facePhase = random(TWO_PI);
+    // where it lives, so it can go back after the face is gone
+    this.homeX = x;
+    this.homeY = y;
+    this.away = false;
     // how high the emoji is in the air (0 = on the ground, negative = up)
     this.jumpY = 0;
     // jump speed. negative goes up, positive comes down.
@@ -118,7 +127,32 @@ class flirtyBall extends Ball {
     this.wasActive = false;
   }
 
+  // face mode: fly onto your face and stay on one feature of it
+  followFace(points) {
+    let p = points[this.faceIndex % points.length];
+    this.x += (p.x - this.x) * 0.22;
+    this.y += (p.y - this.y) * 0.22;
+    this.away = true;
+    this.wasActive = true;
+    // as big as the face allows, and as sick as your mouth is open
+    this.sizeMultiplier = max(2, (faceShape.size * 0.1) / this.r);
+    this.emojiText = mouthOpen ? "🤮" : "🤢";
+    this.jumpY = mouthOpen ? -abs(sin(frameCount * 0.2 + this.facePhase)) * 5 : 0;
+  }
+
+  // the face is gone: ease back to where it came from
+  goHome() {
+    this.x += (this.homeX - this.x) * 0.08;
+    this.y += (this.homeY - this.y) * 0.08;
+    if (dist(this.x, this.y, this.homeX, this.homeY) < 3) this.away = false;
+  }
+
   respond(active) {
+    if (faceFollowing && faceShape.features[this.facePart]) {
+      this.followFace(faceShape.features[this.facePart]);
+      return;
+    }
+    if (this.away) this.goHome();
     if (active) {
       // bigger emojis, so we need fewer of them (and the code runs faster)
       this.sizeMultiplier = 7;
