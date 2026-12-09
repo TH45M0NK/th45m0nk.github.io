@@ -318,9 +318,10 @@ function drawBox(btn) {
   rect(btn.x, btn.y, btn.w, btn.h);
 }
 
-// mm:ss
+// mm:ss (or --:-- while the video is still loading and the time is not known yet)
 function formatTime(seconds) {
-  let total = floor(max(0, seconds));
+  if (!isFinite(seconds) || seconds < 0) return "--:--";
+  let total = floor(seconds);
   return floor(total / 60) + ":" + nf(total % 60, 2);
 }
 
@@ -341,7 +342,7 @@ function drawPlaybackControls() {
   // how far the video is
   let duration = selectedVideo ? selectedVideo.duration() : 0;
   let now = selectedVideo ? selectedVideo.time() : 0;
-  if (duration > 0) {
+  if (duration > 0 && now >= 0) {
     fill(255, 255, 0);
     rect(0, BAR_Y, width * constrain(now / duration, 0, 1), 4);
   }
