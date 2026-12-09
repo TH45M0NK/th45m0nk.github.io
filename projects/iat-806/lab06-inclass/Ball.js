@@ -49,7 +49,9 @@ class Ball {
     let py = Math.floor(this.y);
     // outside the picture get() gave a transparent pixel, so it counted as body. same here.
     if (px < 0 || py < 0 || px >= mask.width || py >= mask.height) return true;
-    return mask.pixels[(py * mask.width + px) * 4 + 3] < 128; // transparent = body
+    // a mask drawn on a sharp (high density) screen has more pixels than its width x height. get() knew that.
+    let d = Math.sqrt(mask.pixels.length / (mask.width * mask.height * 4)) || 1;
+    return mask.pixels[(Math.floor(py * d) * Math.round(mask.width * d) + Math.floor(px * d)) * 4 + 3] < 128; // transparent = body
   }
 
   containsPoint(pointx, pointy) {

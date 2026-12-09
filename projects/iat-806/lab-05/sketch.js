@@ -5,7 +5,10 @@ function setup() {
   createCanvas(512, 512);
   background(16);
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
-  GpuDiscs.init(width, height, pixelDensity());
+  // the balls here are tiny (1 to 6 pixels), and the 2D canvas draws their outline a little lighter
+  // than an exact ring. 0.92 / 0.99 is measured, so the picture keeps the same brightness.
+  let d = pixelDensity();
+  GpuDiscs.init(width, height, d, { ringScale: d <= 1 ? 0.92 : d >= 2 ? 0.99 : 0.92 + (d - 1) * 0.07 });
   for (let i = 0; i < numberOfBalls; i++) {
     let ballX = random(width);
     let ballY = random(height);

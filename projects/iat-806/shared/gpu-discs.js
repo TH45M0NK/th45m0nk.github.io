@@ -113,19 +113,18 @@ void main() {
     ready: false, // true when the GPU path is on
     count: 0, // balls waiting for the next flush()
     flushes: 0, // how many times the GPU drew (the tests look at this)
-    ringScale: 1, // how dark the outline is (set in init)
+    ringScale: 1, // how dark the outline is (see init)
 
     // width / height are the p5 canvas size, density is pixelDensity()
-    init(width, height, density) {
+    init(width, height, density, options) {
       this.ready = false;
       try {
         this.width = width;
         this.height = height;
         this.density = density || 1;
-        // The 2D canvas draws very thin outlines a little lighter than an exact ring would.
-        // On normal screens (density 1) that matters for tiny circles, so the outline is
-        // scaled to match what the 2D canvas puts on screen (measured on Lab 05).
-        this.ringScale = this.density <= 1 ? 0.92 : this.density >= 2 ? 0.99 : 0.92 + (this.density - 1) * 0.07;
+        // how dark the black outline is, 1 = an exact ring. A lab can lower it a little when its
+        // circles are tiny and the 2D canvas draws their thin outline lighter than an exact ring.
+        this.ringScale = options && options.ringScale !== undefined ? options.ringScale : 1;
         const cv = document.createElement("canvas");
         cv.width = Math.round(width * this.density);
         cv.height = Math.round(height * this.density);
