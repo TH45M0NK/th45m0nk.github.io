@@ -97,6 +97,12 @@ window.Hud = (() => {
   }
   const norm = (d) => ((d % 360) + 360) % 360;
 
+  // what the ring shows right now (the capture, capture.js, draws the same ring on its card)
+  let shownSky = { personal: false, moon: null };
+  function skyNow() {
+    return { ...shownSky, planets: marks.filter((m) => m.now !== null).map((m) => ({ name: m.name, short: SHORT[m.name], lon: m.now })) };
+  }
+
   // show a chart on the ring. without one: the sky of this moment
   function sky(chart, lagna) {
     if (typeof Jyotish === "undefined" || typeof Astronomy === "undefined") return;
@@ -119,6 +125,7 @@ window.Hud = (() => {
       m.way = norm(goal - m.now + 180) - 180; // the shorter way round
     }
     const moon = chart.planets.find((p) => p.name === "Moon");
+    shownSky = { personal, moon: personal ? { sign: moon.sign, nakshatra: moon.nakshatraIndex } : null };
     signText.forEach((t, i) => t.classList.toggle("is-on", personal && i === moon.sign));
     nakArc.setAttribute("d", personal ? arc((moon.nakshatraIndex * 360) / 27 + 0.6, ((moon.nakshatraIndex + 1) * 360) / 27 - 0.6, 412) : "");
     $("sky-words").textContent = personal ? "THE SKY OF YOUR BIRTH" : "THE SKY NOW";
@@ -150,6 +157,18 @@ window.Hud = (() => {
 
   // the breath and the stillness, only as two quiet words
   let air = null;
+  // the breath of the last 40 seconds, ten times a second, for the capture card (capture.js).
+  // it is forgotten when the visitor leaves (clear)
+  const trace = [];
+  function breath(b) {
+    air = b;
+    if (!b) return;
+    const now = performance.now();
+    if (trace.length && now - trace[trace.length - 1].t < 100) return;
+    trace.push({ t: now, value: b.value, calm: b.calm });
+    while (trace.length && now - trace[0].t > 40000) trace.shift();
+  }
+
   const say = (id, words) => $(id).textContent !== words && ($(id).textContent = words);
 
   let lastDraw = 0;
@@ -294,11 +313,12 @@ window.Hud = (() => {
 
   function clear() {
     live = null;
+    trace.length = 0;
     $("panel-you").hidden = $("panel-form").hidden = $("reading").hidden = $("again").hidden = true;
     for (const id of ["card-name", "card-note", "reading", "letters", "rows-you", "rows-form", "rows-voice"]) $(id).textContent = "";
     sky();
   }
 
   sky();
-  return { sky, frame, visitor, sing, open, clear, live: (m) => (live = m), breath: (b) => (air = b) };
+  return { sky, skyNow, frame, visitor, sing, open, clear, live: (m) => (live = m), breath, breathTrace: () => trace.slice() };
 })();

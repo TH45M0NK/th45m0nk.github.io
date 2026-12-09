@@ -20,7 +20,7 @@
 
     <!-- Three folders deep, so three levels up to the stylesheet -->
     <link rel="stylesheet" href="../../../style.css" />
-    <link rel="stylesheet" href="exhibition.css?v=10" />
+    <link rel="stylesheet" href="exhibition.css?v=11" />
     <!-- change the number after ?v= when a file changes, so browsers do not mix old and new files -->
     <!-- the birth chart comes from the Birth Chart App of Lab 09. astronomy-engine gives it the planet positions -->
     <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js" defer></script>
@@ -30,8 +30,9 @@
     <script src="breath.js?v=10" defer></script>
     <script src="engine.js?v=10" defer></script>
     <script src="geometry-live.js?v=10" defer></script>
-    <script src="hud.js?v=10" defer></script>
-    <script src="exhibition.js?v=10" defer></script>
+    <script src="hud.js?v=11" defer></script>
+    <script src="capture.js?v=11" defer></script>
+    <script src="exhibition.js?v=11" defer></script>
   </head>
   <body class="project">
     <header>
@@ -82,6 +83,7 @@
           </div>
           <div class="hud-controls">
             <button id="reset" class="mini is-main" type="button" hidden><kbd>R</kbd> reset</button>
+            <button id="capture-btn" class="mini" type="button" hidden><kbd>P</kbd> capture</button>
             <button id="sound" class="mini" type="button" hidden><kbd>S</kbd> <span>sound: on</span></button>
             <button id="mic" class="mini" type="button" hidden><kbd>M</kbd> <span>breath mic: off</span></button>
             <button id="camera-toggle" class="mini" type="button"><kbd>C</kbd> <span>camera: on</span></button>
@@ -174,6 +176,17 @@
           <p id="letters" class="letters" dir="auto" aria-hidden="true"></p>
           <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
         </section>
+        <!-- the screen capture: a flash, then a card of your sky, your chart and your geometry (capture.js) -->
+        <div id="capture-flash" class="capture-flash" aria-hidden="true"></div>
+        <div id="capture" class="capture" hidden role="dialog" aria-label="Screen capture of your geometry">
+          <span class="corner is-tl"></span><span class="corner is-tr"></span><span class="corner is-bl"></span><span class="corner is-br"></span>
+          <p class="capture-title">&#9679; CAPTURED</p>
+          <canvas id="capture-view" class="capture-view" aria-label="The captured card: your sky ring, your chart and your geometry"></canvas>
+          <div class="capture-buttons">
+            <button id="capture-save" class="mini is-main" type="button">save image</button>
+            <button id="capture-close" class="mini" type="button"><kbd>Esc</kbd> close</button>
+          </div>
+        </div>
         <span id="hand-right" class="hand" hidden></span>
         <span id="hand-left" class="hand is-left" hidden></span>
         <noscript><p class="hud hud-noscript">This exhibition needs JavaScript.</p></noscript>
@@ -187,7 +200,7 @@
         Your hands also play the mantra: the right one opens the overtones, the left one calls the choir.
         The void in the middle breathes with the voices. The camera and the microphone look for your own breath, and when
         they find it, everything follows you. The sound of the microphone is never saved, sent or played. Sit still and only breathe: the mantra gets deeper and the geometry calmer. Press M to change the microphone.
-        When your hands rest, everything floats back by itself. Press R to reset for the next visitor.
+        When your hands rest, everything floats back by itself. Press P to capture the screen: it flashes, and a card is made of your sky, your chart, your geometry, your colours and the pattern of your breath, with a button to save it as a picture on your own device. The card has no name or date of birth on it. Press R to reset for the next visitor.
       </p>
     </main>
 
