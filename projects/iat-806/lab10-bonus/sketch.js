@@ -210,6 +210,7 @@ async function startGame(useAI) {
   document.body.classList.add("playing");
   $("start-panel").hidden = true;
   $("controls").hidden = false;
+  if (Phone.touch) $("controls").scrollIntoView({ block: "start" });
   game.running = true;
   Sfx.startMusic();
   loop();
@@ -1541,13 +1542,13 @@ function drawHud() {
   fill(ready ? "#8fd7ff" : "#8a8f99");
   textAlign(LEFT, TOP);
   textSize(11);
-  text(ready ? "SPACE: thunder" : "charging...", width - 104, height - 17);
+  text(ready ? (Phone.touch ? "thunder ready" : "SPACE: thunder") : "charging...", width - 104, height - 17);
 
   textAlign(LEFT, BOTTOM);
   fill(8, 6, 16, 170);
   rect(0, height - 22, 330, 22);
   fill(222, 218, 205);
-  text("click: slash   right click: friend   space: thunder   m: sound", 6, height - 5);
+  text(Phone.touch ? "drag: walk   tap: slash   buttons: Mochi, thunder, sound" : "click: slash   right click: friend   space: thunder   m: sound", 6, height - 5);
 }
 
 // ---------------------------------------------------------------

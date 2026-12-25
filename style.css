@@ -673,3 +673,34 @@ main canvas {
     max-height: calc(100dvh - 1rem);
   }
 }
+
+/* a phone held sideways is wider than the narrow layout above, but very short:
+   pages that are only text get one column that scrolls as a whole */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 34rem) and (min-width: 52.01rem) {
+  body.flat-sideways {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto 1fr auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  body.flat-sideways::before {
+    display: none;
+  }
+  body.flat-sideways > :is(header, main, footer) {
+    grid-column: 1;
+  }
+  body.flat-sideways > header {
+    grid-row: 1;
+  }
+  body.flat-sideways > main {
+    grid-row: 2;
+    justify-self: center;
+    width: 100%;
+    max-width: 44rem;
+    overflow: visible;
+  }
+  body.flat-sideways > footer {
+    grid-row: 3;
+  }
+}

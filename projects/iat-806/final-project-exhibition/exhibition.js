@@ -941,12 +941,18 @@
   window.addEventListener("pagehide", () => stopCamera(false));
 
   let resizeTimer = 0;
-  window.addEventListener("resize", () => {
+  // the pixel grid follows the shape of the stage, which changes with the window and, on a
+  // phone, when the introduction or the geometry opens and closes
+  function fitGrid() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      buildGrid();
+      const w = stage.clientWidth;
+      const h = stage.clientHeight;
+      if (w && h && Math.max(12, Math.round((COLS * h) / w)) !== rows) buildGrid();
     }, 200);
-  });
+  }
+  window.addEventListener("resize", fitGrid);
+  if (window.ResizeObserver) new ResizeObserver(fitGrid).observe(stage);
 
   buildGrid();
   refreshStatus();

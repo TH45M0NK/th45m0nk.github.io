@@ -191,6 +191,7 @@ class Layer {
 // ----------------------------------------------------
 let player;
 let isPlayerReady = false;
+let hasPlayed = false; // has the music ever started? a phone only allows it after a first tap
 
 // The YouTube API automatically looks for this exact function name to start
 function onYouTubeIframeAPIReady() {
@@ -212,6 +213,11 @@ function onYouTubeIframeAPIReady() {
         isPlayerReady = true;
         event.target.setVolume(100); // Set volume 0-100
       },
+      onStateChange: (event) => {
+        if (event.data !== YT.PlayerState.PLAYING) return;
+        hasPlayed = true;
+        if (!holding) event.target.pauseVideo(); // the finger or mouse already let go
+      },
     },
   });
 }
@@ -230,11 +236,16 @@ window.addEventListener("pointerdown", (event) => {
   }
 });
 
-function letGo() {
+function letGo(event) {
   if (!holding) return;
   holding = false;
-  // When you let go, hit Pause! The music stops exactly as the vortex fades.
-  if (isPlayerReady) {
+  if (!isPlayerReady) return;
+  // a phone does not count a finger going down as permission to play, only the finger coming
+  // up. so the first tap starts the music here, and onStateChange pauses it at once.
+  if (!hasPlayed && event.pointerType !== "mouse") {
+    player.playVideo();
+  } else {
+    // When you let go, hit Pause! The music stops exactly as the vortex fades.
     player.pauseVideo();
   }
 }

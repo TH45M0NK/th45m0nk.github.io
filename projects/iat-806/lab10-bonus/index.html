@@ -99,6 +99,12 @@
         width: auto;
         margin: 0;
       }
+      /* a phone held sideways: leave room for the buttons above the game */
+      @media (pointer: coarse) and (orientation: landscape) and (max-height: 34rem) {
+        body.project main:not(.exhibition) canvas {
+          max-height: calc(100dvh - 4.5rem);
+        }
+      }
       .cast {
         font-size: 0.85rem;
         color: var(--muted);
@@ -112,6 +118,7 @@
     <script src="scenery.js"></script>
     <script src="audio.js"></script>
     <script src="llm.js"></script>
+    <script src="../shared/phone.js"></script>
     <!-- Your code. Keep these two lines last, in this order. -->
     <script src="personalities.js"></script>
     <script src="sketch.js"></script>
