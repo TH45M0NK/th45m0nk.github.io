@@ -8,12 +8,14 @@ let options = {
 };
 
 async function setup() {
-  const canvas = createCanvas(640, 480);
+  // a phone held upright has a tall camera picture, so the canvas is tall too
+  const canvas = createCanvas(Phone.upright ? 480 : 640, Phone.upright ? 640 : 480);
+  Phone.reloadOnTurn();
   canvas.parent("sketch-holder");
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
   GpuDiscs.init(width, height, pixelDensity());
   video = createCapture(VIDEO);
-  video.size(640, 480);
+  video.size(width, height);
   video.hide();
 
   bodySegmentation = await ml5.bodySegmentation("BodyPix", options);

@@ -30,8 +30,11 @@ let micBands = new Array(MIC_BANDS).fill(0); // 0 to 1 for each band, with the r
 let micState = ""; // "", "asking", or "blocked"
 
 async function setup() {
-  const canvas = createCanvas(800, 600);
+  // a phone held upright has a tall camera picture, so the canvas is tall too
+  const canvas = createCanvas(Phone.upright ? 600 : 800, Phone.upright ? 800 : 600);
   canvas.parent("sketch-holder");
+  Phone.reloadOnTurn();
+  Phone.button("btn-mic", toggleMic);
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
   GpuDiscs.init(width, height, pixelDensity());
   for (let e of EMOJIS) {
@@ -81,16 +84,22 @@ function draw() {
   // a small note about the microphone
   noStroke();
   fill(255, 210);
-  textSize(14);
+  textSize(Phone.touch ? 24 : 14); // the canvas is shown small on a phone
   textAlign(LEFT, BOTTOM);
   text(
     micOn
-      ? "mic on [M]  -  make a sound: low on the left, high on the right"
+      ? Phone.touch
+        ? "mic on: low left, high right"
+        : "mic on [M]  -  make a sound: low on the left, high on the right"
       : micState === "asking"
         ? "mic: waiting for your answer..."
         : micState === "blocked"
-          ? "mic blocked  -  allow it in the browser, then press [M]"
-          : "press [M] for the mic",
+          ? Phone.touch
+            ? "mic blocked: allow it in the browser"
+            : "mic blocked  -  allow it in the browser, then press [M]"
+          : Phone.touch
+            ? "tap the mic button to use sound"
+            : "press [M] for the mic",
     12,
     height - 12,
   );
@@ -100,21 +109,30 @@ function keyPressed() {
   if (key === "m" || key === "M") toggleMic();
 }
 
+// the words on the button follow the microphone
+function showMicButton() {
+  let button = document.getElementById("btn-mic");
+  if (button) button.textContent = micOn ? "mic: on" : "mic: off";
+}
+
 // [M] turns the microphone on and off. The browser asks for permission the first time.
 async function toggleMic() {
   if (micOn) {
     micOn = false;
     micBands.fill(0);
+    showMicButton();
     return;
   }
   if (micAnalyser) {
     micOn = true;
+    showMicButton();
     return;
   }
   micState = "asking";
   try {
-    let stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // made before waiting for the permission, while the tap still counts (phones ask for that)
     let ctx = new (window.AudioContext || window.webkitAudioContext)();
+    let stream = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (ctx.state === "suspended") await ctx.resume();
     micAnalyser = ctx.createAnalyser();
     micAnalyser.fftSize = 1024;
@@ -123,6 +141,7 @@ async function toggleMic() {
     micData = new Uint8Array(micAnalyser.frequencyBinCount);
     micOn = true;
     micState = "";
+    showMicButton();
   } catch (err) {
     console.warn("The microphone is not available:", err);
     micState = "blocked";

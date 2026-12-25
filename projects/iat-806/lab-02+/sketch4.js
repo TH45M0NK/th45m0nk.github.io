@@ -5,6 +5,7 @@ let layers = [];
 
 // Transition variables for smooth fading
 let vortexAlpha = 0.0;
+let holding = false; // is the mouse or a finger held on the sketch?
 
 function setup() {
   const canvas = createCanvas(fibSize, fibSize);
@@ -30,7 +31,7 @@ function draw() {
   // 1. SMOOTH TRANSITION MATH (LERP)
   // ----------------------------------------------------
   // If mouse is pressed, target is 1.0 (fully visible). If released, target is 0.0 (hidden).
-  let targetAlpha = mouseIsPressed ? 1.0 : 0.0;
+  let targetAlpha = holding ? 1.0 : 0.0;
   // Smoothly glide vortexAlpha toward targetAlpha (10% per frame)
   vortexAlpha = lerp(vortexAlpha, targetAlpha, 0.1);
 
@@ -218,19 +219,32 @@ function onYouTubeIframeAPIReady() {
 // ----------------------------------------------------
 // SYNC AUDIO WITH THE VORTEX CLICK
 // ----------------------------------------------------
-function mousePressed() {
-  // When you click, if the player has finished loading, hit Play!
+// holding: the mouse or a finger is held down. with a finger only a press on the sketch
+// counts, so scrolling the page does not start the trance.
+window.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "mouse" && !event.target.closest("canvas")) return;
+  holding = true;
+  // When you press, if the player has finished loading, hit Play!
   if (isPlayerReady) {
     player.playVideo();
   }
-}
+});
 
-function mouseReleased() {
+function letGo() {
+  if (!holding) return;
+  holding = false;
   // When you let go, hit Pause! The music stops exactly as the vortex fades.
   if (isPlayerReady) {
     player.pauseVideo();
   }
 }
+window.addEventListener("pointerup", letGo);
+window.addEventListener("pointercancel", letGo);
+
+// a long press on the sketch must not open the phone's menu
+window.addEventListener("contextmenu", (event) => {
+  if (holding && event.pointerType !== "mouse" && event.target.closest("canvas")) event.preventDefault();
+});
 
 // the YouTube script can finish loading before this file runs, and then it never calls
 // onYouTubeIframeAPIReady for us. so: if it is already here, start it now; if not, it will call us.

@@ -29,9 +29,10 @@
     <script src="../shared/motion-field.js"></script>
     <script src="../shared/gpu-discs.js"></script>
     <script src="Ball.js"></script>
+    <script src="../shared/phone.js"></script>
     <script src="sketch.js"></script>
   </head>
-  <body>
+  <body class="tap-sketch">
     <header>
       <a class="site-name" href="../../../index.html">TH45M0NK</a>
       <nav>
@@ -61,9 +62,12 @@
       <p class="tagline">balls that react to your body · ml5.js + p5.js</p>
 
       <div id="sketch-holder"></div>
+      <div class="sketch-controls">
+        <button id="btn-mic" type="button">mic: off</button>
+      </div>
       <p>
-        Allow the camera, then move in front of it (or move the mouse over the balls). Move fast and the emoji get wilder.<br />
-        Press [M] for the mic: make a sound and emoji change across the screen, low sounds on the left, high on the right.
+        Allow the camera, then move in front of it (or move the mouse, or tap, over the balls). Move fast and the emoji get wilder.<br />
+        Press [M] (or the mic button) for the mic: make a sound and emoji change across the screen, low sounds on the left, high on the right.
       </p>
     </main>
 

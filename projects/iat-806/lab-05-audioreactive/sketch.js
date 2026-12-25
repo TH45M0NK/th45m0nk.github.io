@@ -81,7 +81,22 @@ let ripplePush = 4; // how hard the wave pushes balls outward
 // --- end audio-reactive additions ---
 
 function setup() {
-  createCanvas(512, 512);
+  const canvas = createCanvas(512, 512);
+  // a click or a tap plays and pauses the music; a finger that drags moves the focus point
+  canvas.elt.addEventListener("click", toggleMusic);
+  let fingerStart = null;
+  canvas.elt.addEventListener("pointerdown", (e) => {
+    fingerStart = e.pointerType === "touch" ? { x: e.clientX, y: e.clientY, dragging: false } : null;
+  });
+  canvas.elt.addEventListener("pointermove", (e) => {
+    if (!fingerStart) return;
+    if (Math.hypot(e.clientX - fingerStart.x, e.clientY - fingerStart.y) > 10) fingerStart.dragging = true;
+    if (!fingerStart.dragging) return;
+    let box = canvas.elt.getBoundingClientRect();
+    attractX = ((e.clientX - box.left) * width) / box.width;
+    attractY = ((e.clientY - box.top) * height) / box.height;
+  });
+  for (let type of ["pointerup", "pointercancel"]) canvas.elt.addEventListener(type, () => (fingerStart = null));
   background(16);
   noStroke();
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
@@ -164,7 +179,7 @@ function draw() {
 }
 
 // --- Audio-reactive additions ---
-function mousePressed() {
+function toggleMusic() {
   // Browsers only allow audio to start from a user action, so the
   // audio engine is created on the first click
   if (!audioCtx) setupAudioAnalysis();

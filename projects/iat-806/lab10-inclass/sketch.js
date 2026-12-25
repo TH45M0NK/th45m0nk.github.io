@@ -15,7 +15,11 @@ const STATES = {
 let creatures = [];
 
 function setup() {
-  createCanvas(600, 400);
+  // taller on a phone held upright, so the creatures have room
+  const canvas = createCanvas(Phone.upright ? 400 : 600, Phone.upright ? 540 : 400);
+  // a "click" is a mouse click or a tap; a finger that drags leads them without scaring them
+  canvas.elt.addEventListener("click", scare);
+  Phone.reloadOnTurn();
   for (let i = 0; i < 20; i++) {
     let type;
     if (random() < 0.5) {
@@ -36,11 +40,11 @@ function draw() {
 
   noStroke();
   fill(0);
-  textSize(12);
-  text("move the mouse near them · click to scare them", 10, 20);
+  textSize(Phone.touch ? 20 : 12);
+  text(Phone.touch ? "drag near them · tap to scare them" : "move the mouse near them · click to scare them", 10, Phone.touch ? 28 : 20);
 }
 
-function mousePressed() {
+function scare() {
   for (let c of creatures) {
     if (dist(c.x, c.y, mouseX, mouseY) < 150) {
       c.state = STATES.fleeing;

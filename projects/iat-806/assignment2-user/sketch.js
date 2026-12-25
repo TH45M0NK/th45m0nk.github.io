@@ -49,8 +49,18 @@ let saveRequested = false;
 let flashFrames = 0; // the white flash when the poster is taken
 
 async function setup() {
-  const canvas = createCanvas(800, 600);
+  // a phone held upright has a tall camera picture, so the canvas and its pixel screen are tall too
+  if (Phone.upright) {
+    PixelScreen.COLS = 150;
+    PixelScreen.ROWS = 200;
+    PixelScreen.cx = 75;
+    PixelScreen.cy = 100;
+  }
+  const canvas = createCanvas(PixelScreen.COLS * PixelScreen.CELL, PixelScreen.ROWS * PixelScreen.CELL);
   canvas.parent("sketch-holder");
+  Phone.reloadOnTurn();
+  Phone.button("btn-save", requestPoster);
+  Phone.button("btn-reset", resetGame);
 
   // the picture is a screen of big pixels (see pixel-screen.js), and the body is filled with falling code (matrix-rain.js)
   PixelScreen.setup();
@@ -267,19 +277,21 @@ function showWords() {
   noStroke();
   fill(255);
   textFont("VT323");
-  textSize(24);
+  textSize(Phone.touch ? 32 : 24); // the canvas is shown small on a phone
   textAlign(LEFT, TOP);
   text("SCORE " + nf(score, 5), 20, 14);
+  let second = Phone.touch ? 46 : 38; // the second line
   if (balls.length > 0) {
-    text(currentLevel().name.toUpperCase() + "  " + balls.length, 20, 38);
+    text(currentLevel().name.toUpperCase() + "  " + balls.length, 20, second);
   } else {
-    text("STEP IN FRONT OF THE CAMERA", 20, 38);
+    text("STEP IN FRONT OF THE CAMERA", 20, second);
   }
   // to set simpleAt and complexAt, uncomment this and look at the number
   //text("JAGGED " + nf(jagged, 1, 2), 20, 62);
 }
 
 function showButton() {
+  if (Phone.touch) return; // a finger gets the bigger buttons under the sketch
   stroke(255, 180);
   strokeWeight(1);
   fill(0, 200);
@@ -329,7 +341,9 @@ function savePoster() {
   c.font = "22px VT323, monospace";
   c.fillText(currentLevel().name.toUpperCase() + "  " + balls.length + " CORNERS  \u00B7  SCORE " + nf(score, 5), 20, height + 52);
   c.textAlign = "right";
-  c.fillText(d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + "  " + two(d.getHours()) + ":" + two(d.getMinutes()), width - 20, height + 52);
+  // on a tall (narrow) poster the date goes up beside the title, so the two lines do not collide
+  let dateLine = width < 700 ? height + 28 : height + 52;
+  c.fillText(d.getFullYear() + "-" + two(d.getMonth() + 1) + "-" + two(d.getDate()) + "  " + two(d.getHours()) + ":" + two(d.getMinutes()), width - 20, dateLine);
 
   poster.toBlob((blob) => {
     if (!blob) return;
@@ -357,16 +371,21 @@ function keyPressed() {
   if (key === "s" || key === "S") requestPoster();
 }
 
+function resetGame() {
+  score = 0;
+  found = [];
+  jagged = 0;
+}
+
 function mousePressed() {
+  if (Phone.touch) return;
   if (
     mouseX > buttonX &&
     mouseX < buttonX + buttonW &&
     mouseY > buttonY &&
     mouseY < buttonY + buttonH
   ) {
-    score = 0;
-    found = [];
-    jagged = 0;
+    resetGame();
   }
   if (
     mouseX > saveX &&

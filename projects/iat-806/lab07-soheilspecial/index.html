@@ -28,9 +28,10 @@
     <script src="../shared/body-mask.js"></script>
     <script src="../shared/gpu-discs.js"></script>
     <script src="Ball.js"></script>
+    <script src="../shared/phone.js"></script>
     <script src="sketch.js"></script>
   </head>
-  <body>
+  <body class="tap-sketch">
     <header>
       <a class="site-name" href="../../../index.html">TH45M0NK</a>
       <nav>
@@ -60,9 +61,12 @@
       <p class="tagline">my own take on the in-class sketch</p>
 
       <div id="sketch-holder"></div>
+      <div class="sketch-controls">
+        <button id="btn-face" type="button">face mode: off</button>
+      </div>
       <p>
-        Allow the camera, then move in front of it (or move the mouse over the balls).<br />
-        Press [F] for face mode: the emoji fly onto your eyes, brows and mouth, and change when you open your mouth.
+        Allow the camera, then move in front of it (or move the mouse, or tap, over the balls).<br />
+        Press [F] (or the face mode button) for face mode: the emoji fly onto your eyes, brows and mouth, and change when you open your mouth.
       </p>
     </main>
 

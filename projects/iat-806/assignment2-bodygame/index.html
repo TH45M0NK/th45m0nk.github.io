@@ -28,6 +28,7 @@
     <script src="../shared/body-mask.js"></script>
     <script src="piano.js"></script>
     <script src="Ball.js"></script>
+    <script src="../shared/phone.js"></script>
     <script src="sketch.js"></script>
   </head>
   <body>
@@ -60,9 +61,13 @@
       <p class="tagline">your body makes the nodes, the nodes make a network · ml5.js + p5.js</p>
 
       <div id="sketch-holder"></div>
+      <div class="sketch-controls">
+        <button id="btn-sound" type="button">sound: on</button>
+        <button id="btn-restart" type="button">start again</button>
+      </div>
       <p>Allow the camera, then step in front of it. The places where you are make glowing nodes, and the nodes join into a network. Your score is the most nodes you made at the same time.</p>
-      <p>Step closer or open your arms for more nodes. No camera? Hold the mouse down and paint nodes. Press R to start again.</p>
-      <p>Every node is a piano key. The screen is a keyboard: the far left is the lowest note (A0), the far right is the highest (C8). When your body wakes a node, its note plays. Click once to turn the sound on, and press S to turn it off.</p>
+      <p>Step closer or open your arms for more nodes. No camera? Hold the mouse or a finger down and paint nodes. Press R (or start again) to reset the score.</p>
+      <p>Every node is a piano key. The screen is a keyboard: the far left is the lowest note (A0), the far right is the highest (C8). When your body wakes a node, its note plays. Click or tap once to turn the sound on, and press S (or the sound button) to turn it off.</p>
     </main>
 
     <footer>

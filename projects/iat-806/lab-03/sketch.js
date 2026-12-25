@@ -19,18 +19,25 @@ const FALL_SECONDS = 2.5; // how long the fall takes
 const REVIVE_SECONDS = 0.4; // how fast a blossom comes back when the mouse returns
 
 async function setup() {
-  const canvas = createCanvas(800, 400);
-  canvas.elt.addEventListener("mouseenter", () => {
+  fitGrid();
+  const canvas = createCanvas(numcol * 100, numrows * 100);
+  // "pointer" events cover both the mouse and a finger
+  let lookAway = 0;
+  const look = () => {
+    clearTimeout(lookAway);
     mouseOver = true;
     mouseSeen = true;
+  };
+  canvas.elt.addEventListener("pointerenter", look);
+  canvas.elt.addEventListener("pointerdown", look);
+  canvas.elt.addEventListener("pointerleave", (event) => {
+    // a finger lifts after a tap: keep looking there a moment longer, so the blossoms can come back
+    if (event.pointerType === "touch") lookAway = setTimeout(() => (mouseOver = false), 1500);
+    else mouseOver = false;
   });
-  canvas.elt.addEventListener("mouseleave", () => {
-    mouseOver = false;
-  });
-  canvas.elt.addEventListener("touchstart", () => {
-    mouseOver = true;
-    mouseSeen = true;
-  });
+  canvas.elt.addEventListener("pointercancel", () => (mouseOver = false));
+  Phone.button("btn-more", () => changeGrid(2));
+  Phone.button("btn-fewer", () => changeGrid(0.5));
 
   for (let i = 0; i < numFrames; i++) {
     let fileName = "blossoms/Blossoms" + i + ".jpg";
@@ -196,22 +203,30 @@ function getFrameindex(frameSpeed) {
   return index;
 }
 
+// double or halve the grid: the space bar, or the buttons on a touch screen
+function changeGrid(factor) {
+  gridMultiplier = constrain(gridMultiplier * factor, minMultiplier, maxMultiplier);
+  regenerateGrid();
+}
+
+// on a phone held upright the grid is tall (4 x 6), so the cells are big enough for a finger
+function fitGrid() {
+  numcol = Phone.upright ? 4 : 8;
+  numrows = Phone.upright ? 6 : 4;
+}
+
+// turning the phone gives the grid its new shape
+window.matchMedia("(orientation: portrait)").addEventListener("change", () => {
+  if (!Phone.touch) return;
+  Phone.upright = window.matchMedia("(orientation: portrait)").matches;
+  fitGrid();
+  resizeCanvas(numcol * 100, numrows * 100);
+  regenerateGrid();
+});
+
 function keyPressed() {
   if (key === " ") {
-    if (keyIsDown(SHIFT)) {
-      gridMultiplier = constrain(
-        gridMultiplier / 2,
-        minMultiplier,
-        maxMultiplier,
-      );
-    } else {
-      gridMultiplier = constrain(
-        gridMultiplier * 2,
-        minMultiplier,
-        maxMultiplier,
-      );
-    }
-    regenerateGrid();
+    changeGrid(keyIsDown(SHIFT) ? 0.5 : 2);
     return false; // stop the browser from scrolling the page on Space
   }
 }

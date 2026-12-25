@@ -91,6 +91,8 @@ function setup() {
   // load the anthem
 
   song = createAudio("roma-roma-roma-lq.mp3");
+  Phone.button("btn-song", toggleSong);
+  Phone.button("btn-keeper", toggleKeeper);
 
   // loading the image asynchronously similar to turtle image - using callback
   loadImage(
@@ -131,7 +133,7 @@ function draw() {
   // movements, football style
   // ----------------------------------------------------
   // someone is holding the mouse down on the ball: push it away like a foot
-  if (mouseIsPressed && goalTimer === 0 && mouseInside()) {
+  if (mouseIsPressed && !fingerKick && goalTimer === 0 && mouseInside()) {
     let d = dist(mouseX, mouseY, circleX, circleY);
     if (d > 0 && d < radius + 8) {
       speedx = speedx + ((circleX - mouseX) / d) * 0.8;
@@ -933,6 +935,14 @@ function mouseMoved() {
 
 function mouseDragged() {
   logMouse();
+  if (!fingerKick || fingerKick.kicked || goalTimer > 0) return;
+  if (dist(mouseX, mouseY, circleX, circleY) < radius * 1.6) {
+    let swing = readSwipe();
+    if (swing) {
+      kick(mouseX, mouseY, swing);
+      fingerKick.kicked = true;
+    }
+  }
 }
 
 // how the mouse moved in the last moment: its direction, its speed (pixels per frame)
@@ -1025,30 +1035,60 @@ function kick(hitX, hitY, swing) {
   keeperPlan = null; // the keeper looks at this new shot
 }
 
-function mousePressed() {
+// a finger works a bit differently from a mouse: it can not hover before it kicks,
+// so the kick waits until the swiping finger reaches the ball, or until it lifts (a plain tap)
+let fingerKick = null; // { kicked } while a finger is down on the sketch
+
+function mousePressed(event) {
   // only clicks on the sketch count, not on the rest of the page
   if (!mouseInside() || goalTimer > 0) return;
+  if (event && event.pointerType === "touch") {
+    swipeLog = [];
+    logMouse();
+    fingerKick = { kicked: false };
+    return;
+  }
   logMouse();
   kick(mouseX, mouseY, readSwipe());
+}
+
+function mouseReleased() {
+  if (fingerKick && !fingerKick.kicked && goalTimer === 0 && mouseInside()) {
+    kick(mouseX, mouseY, null);
+  }
+  fingerKick = null;
+}
+
+// the song: the space bar, or the button on a touch screen
+function toggleSong() {
+  if (isPlaying) {
+    song.stop(); // .stop() halts the audio and rewinds it to 0:00
+    isPlaying = false;
+  } else {
+    song.loop(); // .loop() hits play AND tells it to repeat forever
+    isPlaying = true;
+  }
+  let button = document.getElementById("btn-song");
+  if (button) button.textContent = isPlaying ? "stop the song" : "play the song";
+}
+
+function toggleKeeper() {
+  keeperOn = !keeperOn;
+  keeperPlan = null;
+  let button = document.getElementById("btn-keeper");
+  if (button) button.textContent = keeperOn ? "send the keeper away" : "bring the keeper back";
 }
 
 function keyPressed() {
   // [K] sends the goalkeeper away, or brings him back
   if (key === "k" || key === "K") {
-    keeperOn = !keeperOn;
-    keeperPlan = null;
+    toggleKeeper();
     return false;
   }
 
   // space bar check
   if (key === " ") {
-    if (isPlaying) {
-      song.stop(); // .stop() halts the audio and rewinds it to 0:00
-      isPlaying = false;
-    } else {
-      song.loop(); // .loop() hits play AND tells it to repeat forever
-      isPlaying = true;
-    }
+    toggleSong();
 
     // Crucial: Browsers normally scroll down the page when you hit Spacebar.
     // Returning 'false' blocks the browser from scrolling, keeping your sketch in view!

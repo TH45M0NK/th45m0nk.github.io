@@ -396,6 +396,14 @@ const createTurtleSketch = () => {
       }
     };
 
+    // the on-screen button does what [R] does, for touch screens
+    Phone.button("btn-redraw", () => {
+      if (turtle) {
+        turtle.reset();
+        giveInstructions(turtle);
+      }
+    });
+
     p.keyPressed = function () {
       if (turtle && typeof handleTurtleKeys === "function") {
         handleTurtleKeys(p, turtle);

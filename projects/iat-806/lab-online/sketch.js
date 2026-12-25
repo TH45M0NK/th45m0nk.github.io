@@ -99,23 +99,35 @@ function onYouTubeIframeAPIReady() {
   });
 }
 
-// stop the animation and the audio on click
-window.addEventListener("mousedown", () => {
+// stop the animation and the audio while the mouse or a finger is held down.
+// with a finger only a touch on the drawings counts, so scrolling the page does not pause them.
+let held = false;
+let wasPlaying = false;
+
+window.addEventListener("pointerdown", (event) => {
+  if (event.pointerType !== "mouse" && !event.target.closest("canvas")) return;
+  held = true;
   p1.noLoop();
   p2.noLoop();
   if (isPlayerReady) {
+    wasPlaying = player.getPlayerState() === 1; // 1 = playing
     player.pauseVideo(); // pause audio
   }
 });
 
 // release everything to resume
-window.addEventListener("mouseup", () => {
+function release(event) {
+  if (!held) return;
+  held = false;
   p1.loop();
   p2.loop();
-  if (isPlayerReady) {
+  // a finger that started scrolling (pointercancel) must not start music that was not playing
+  if (isPlayerReady && (event.type === "pointerup" || wasPlaying)) {
     player.playVideo(); // resume audio
   }
-});
+}
+window.addEventListener("pointerup", release);
+window.addEventListener("pointercancel", release);
 
 // the YouTube script can finish loading before this file runs, and then it never calls
 // onYouTubeIframeAPIReady for us. so: if it is already here, start it now; if not, it will call us.

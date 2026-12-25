@@ -3,6 +3,9 @@ const DEBUG = true;
 
 const FRAME_COUNT = 8;
 
+// a finger is bigger than a mouse arrow: on a touch screen the buttons can be hit a little outside their box
+const TOUCH_PAD = window.matchMedia("(pointer: coarse)").matches ? 8 : 0;
+
 // ---- menu look - UI (edit these to tweak the menus) ----
 const MENU_FONT = "'Press Start 2P', monospace";
 const MENU_TEXT_SIZE = 22; // one size for every menu label
@@ -73,6 +76,8 @@ let sequenceIndex = 1; // Tracks which character is active for Option 4 (1, 2, o
 function setup() {
   let cnv = createCanvas(384, 512);
   cnv.parent("sketch-holder");
+  // a "click" is a mouse click or a finger tap, and phones allow video and sound to start from it
+  cnv.elt.addEventListener("click", handleClick);
 
   loadAllImages();
 
@@ -81,6 +86,9 @@ function setup() {
 
   disparityVid.hide();
   graveyardVid.hide();
+  // without this an iPhone opens the video full screen by itself
+  disparityVid.elt.setAttribute("playsinline", "");
+  graveyardVid.elt.setAttribute("playsinline", "");
 
   textAlign(CENTER, CENTER);
 }
@@ -306,7 +314,7 @@ function drawPlaying() {
 
 // True when the mouse is inside a rectangle button (x, y = centre)
 function isOverRect(btn) {
-  return abs(mouseX - btn.x) < btn.w / 2 && abs(mouseY - btn.y) < btn.h / 2;
+  return abs(mouseX - btn.x) < btn.w / 2 + TOUCH_PAD / 2 && abs(mouseY - btn.y) < btn.h / 2 + TOUCH_PAD;
 }
 
 // white, or yellow when the mouse is over the button (same as the menus)
@@ -492,7 +500,7 @@ function backToMenu() {
   cursor(ARROW);
 }
 
-function mousePressed() {
+function handleClick() {
   if (currentState === "MAIN_MENU") {
     // Select Video
     if (isOverButton(MAIN_BUTTONS[0])) {

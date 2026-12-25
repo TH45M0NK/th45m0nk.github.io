@@ -29,9 +29,10 @@
     <script src="pixel-screen.js"></script>
     <script src="matrix-rain.js"></script>
     <script src="Ball.js"></script>
+    <script src="../shared/phone.js"></script>
     <script src="sketch.js"></script>
   </head>
-  <body>
+  <body class="tap-sketch">
     <header>
       <a class="site-name" href="../../../index.html">TH45M0NK</a>
       <nav>
@@ -61,8 +62,12 @@
       <p class="tagline">Geometry Weaver · the geometry follows the outline of your silhouette · ml5.js + p5.js</p>
 
       <div id="sketch-holder"></div>
+      <div class="sketch-controls">
+        <button id="btn-save" type="button">save a poster</button>
+        <button id="btn-reset" type="button">reset</button>
+      </div>
       <p>Allow the camera, then step in front of it. Open your arms and the outline gets complicated, so the geometry gets more complex. Pull your arms in and the outline gets simple, so the geometry gets simpler. A line only stays if it is inside your body. Every new geometry gives you points, and RESET starts again.</p>
-      <p>Press S (or SAVE) to freeze your geometry into a poster and save it as a picture on your device. The whole panel is a screen of big pixels that glitches now and then. Your outline leaves echoes that grow and fade away, and code falls inside your body: the more complex you are, the more code falls.</p>
+      <p>Press S (or SAVE, or "save a poster") to freeze your geometry into a poster and save it as a picture on your device. The whole panel is a screen of big pixels that glitches now and then. Your outline leaves echoes that grow and fade away, and code falls inside your body: the more complex you are, the more code falls.</p>
     </main>
 
     <footer>

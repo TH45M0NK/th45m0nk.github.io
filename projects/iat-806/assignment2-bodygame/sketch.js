@@ -30,8 +30,17 @@ let pulses = []; // the little lights that run along the lines when a node plays
 let score = 0; // the most nodes you have made at the same time
 
 async function setup() {
-  const canvas = createCanvas(800, 600);
+  // a phone held upright has a tall camera picture, so the canvas is tall too
+  const canvas = createCanvas(Phone.upright ? 600 : 800, Phone.upright ? 800 : 600);
   canvas.parent("sketch-holder");
+  Phone.reloadOnTurn();
+  // phones only allow sound to start when a finger lifts
+  canvas.elt.addEventListener("pointerup", () => PianoNotes.start());
+  Phone.button("btn-sound", () => {
+    PianoNotes.start();
+    toggleSound();
+  });
+  Phone.button("btn-restart", () => (score = 0));
 
   for (let i = 0; i < numBalls; i++) {
     balls.push(createRandomBall());
@@ -168,19 +177,19 @@ function drawHud() {
   text(nodes.length + " NODES", width - 16, 10);
 
   // a hint
-  textSize(20);
+  textSize(Phone.touch ? 25 : 20); // the canvas is shown small on a phone
   fill(253, 253, 251, 190);
   textAlign(CENTER, TOP);
   if (!segmentation && !mouseIsPressed) {
-    text("step in front of the camera (or hold the mouse down)", width / 2, 46);
+    text("step in front of the camera (or hold " + (Phone.touch ? "a finger" : "the mouse") + " down)", width / 2, 46);
   } else {
     text("step closer or open your arms to make more nodes", width / 2, 46);
   }
   textAlign(LEFT, BOTTOM);
   fill(253, 253, 251, 170);
-  if (!PianoNotes.ready()) text("click once to turn the piano sound on", 16, height - 10);
-  else if (PianoNotes.muted) text("sound off [S]", 16, height - 10);
-  else text("every node is a piano key: left is low, right is high  -  [S] sound off", 16, height - 10);
+  if (!PianoNotes.ready()) text((Phone.touch ? "tap" : "click") + " once to turn the piano sound on", 16, height - 10);
+  else if (PianoNotes.muted) text(Phone.touch ? "sound off" : "sound off [S]", 16, height - 10);
+  else text(Phone.touch ? "each node is a piano key: left low, right high" : "every node is a piano key: left is low, right is high  -  [S] sound off", 16, height - 10);
 }
 
 // one line of words in the middle of the screen
@@ -193,6 +202,13 @@ function drawMessage(words) {
   text(words, width / 2, height / 2);
 }
 
+// [S], or the sound button on a touch screen
+function toggleSound() {
+  PianoNotes.toggleMute();
+  let button = document.getElementById("btn-sound");
+  if (button) button.textContent = PianoNotes.muted ? "sound: off" : "sound: on";
+}
+
 // browsers only start sound after a click or a key press
 function mousePressed() {
   PianoNotes.start();
@@ -203,5 +219,5 @@ function keyPressed() {
   // r starts again
   if (key === "r") score = 0;
   // s turns the sound on and off
-  if (key === "s" || key === "S") PianoNotes.toggleMute();
+  if (key === "s" || key === "S") toggleSound();
 }

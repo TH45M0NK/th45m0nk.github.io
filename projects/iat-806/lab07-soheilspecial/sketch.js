@@ -35,8 +35,11 @@ const FACE_PARTS = ["leftEye", "rightEye", "lips", "leftEyebrow", "rightEyebrow"
 let ballColors;
 
 async function setup() {
-  const canvas = createCanvas(800, 600);
+  // a phone held upright has a tall camera picture, so the canvas is tall too
+  const canvas = createCanvas(Phone.upright ? 600 : 800, Phone.upright ? 800 : 600);
   canvas.parent("sketch-holder");
+  Phone.reloadOnTurn();
+  Phone.button("btn-face", toggleFaceMode);
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
   GpuDiscs.init(width, height, pixelDensity());
 
@@ -86,14 +89,15 @@ function draw() {
   if (faceMode) {
     noStroke();
     fill(255, 210);
-    textSize(14);
+    textSize(Phone.touch ? 24 : 14); // the canvas is shown small on a phone
     textAlign(LEFT, BOTTOM);
+    let label = Phone.touch ? "face mode" : "face mode [F]";
     text(
       faceLoading
         ? "loading the face model..."
         : faceFollowing
-          ? "face mode [F]  -  open your mouth"
-          : "face mode [F]  -  show me your face",
+          ? label + "  -  open your mouth"
+          : label + "  -  show me your face",
       12,
       height - 12,
     );
@@ -107,6 +111,8 @@ function keyPressed() {
 // [F] turns face mode on and off. The face model is only loaded (and only runs) while it is on.
 async function toggleFaceMode() {
   faceMode = !faceMode;
+  let button = document.getElementById("btn-face");
+  if (button) button.textContent = faceMode ? "face mode: on" : "face mode: off";
   if (!faceMode) {
     if (faceMesh) faceMesh.detectStop();
     faceShape = null;
@@ -119,6 +125,7 @@ async function toggleFaceMode() {
     } catch (err) {
       console.error("The face model FAILED to load:", err);
       faceMode = false;
+      if (button) button.textContent = "face mode: off";
     }
     faceLoading = false;
   }

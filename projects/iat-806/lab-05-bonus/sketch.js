@@ -62,10 +62,42 @@ let beatCooldown = 15; // minimum frames between ripples
 let lastBeatFrame = -100;
 // --- end audio-reactive additions ---
 
+// the fingers on the sketch (touch screens)
+let yellowFinger = null;
+let icyFinger = null;
+
+// where a pointer is, in sketch pixels (the canvas is shown smaller on a phone)
+function spotOf(element, e) {
+  let box = element.getBoundingClientRect();
+  return { x: ((e.clientX - box.left) * width) / box.width, y: ((e.clientY - box.top) * height) / box.height };
+}
+
 async function setup() {
   const canvas = createCanvas(512, 512);
-  canvas.elt.addEventListener("mouseenter", () => (mouseOver = true));
-  canvas.elt.addEventListener("mouseleave", () => (mouseOver = false));
+  // the mouse gives the icy point by moving over the sketch
+  canvas.elt.addEventListener("pointerenter", (e) => {
+    if (e.pointerType !== "touch") mouseOver = true;
+  });
+  canvas.elt.addEventListener("pointerleave", (e) => {
+    if (e.pointerType !== "touch") mouseOver = false;
+  });
+  // on a touch screen the first finger steers the yellow point, and a second finger is the icy one
+  canvas.elt.addEventListener("pointerdown", (e) => {
+    if (e.pointerType !== "touch") return;
+    if (yellowFinger === null) yellowFinger = { id: e.pointerId, ...spotOf(canvas.elt, e) };
+    else if (icyFinger === null) icyFinger = { id: e.pointerId, ...spotOf(canvas.elt, e) };
+  });
+  canvas.elt.addEventListener("pointermove", (e) => {
+    for (let finger of [yellowFinger, icyFinger]) {
+      if (finger && finger.id === e.pointerId) Object.assign(finger, spotOf(canvas.elt, e));
+    }
+  });
+  for (let type of ["pointerup", "pointercancel"]) {
+    canvas.elt.addEventListener(type, (e) => {
+      if (yellowFinger && yellowFinger.id === e.pointerId) yellowFinger = null;
+      if (icyFinger && icyFinger.id === e.pointerId) icyFinger = null;
+    });
+  }
   background(16);
   noStroke();
   // the graphics card draws all the balls in one go (see ../shared/gpu-discs.js)
@@ -105,14 +137,19 @@ function draw() {
   if (keys.w) attractY -= moveStep;
   if (keys.s) attractY += moveStep;
 
+  if (yellowFinger) {
+    attractX = yellowFinger.x;
+    attractY = yellowFinger.y;
+  }
+
   attractX = constrain(attractX, 0, width);
   attractY = constrain(attractY, 0, height);
 
-  // the second focus point follows the mouse
-  mouseFocusOn = mouseOver;
+  // the second focus point follows the mouse, or the second finger
+  mouseFocusOn = mouseOver || icyFinger !== null;
   if (mouseFocusOn) {
-    mouseFocusX = constrain(mouseX, 0, width);
-    mouseFocusY = constrain(mouseY, 0, height);
+    mouseFocusX = constrain(icyFinger ? icyFinger.x : mouseX, 0, width);
+    mouseFocusY = constrain(icyFinger ? icyFinger.y : mouseY, 0, height);
   }
 
   // Only redo the distance/speed/color math when a point actually moved

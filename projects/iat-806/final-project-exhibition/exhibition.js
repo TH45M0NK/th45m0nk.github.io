@@ -39,6 +39,8 @@
   const startBtn = document.getElementById("start");
   const camBtn = document.getElementById("camera-toggle");
   const fullBtn = document.getElementById("fullscreen");
+  const learnBtn = document.getElementById("learn"); // the [L] key, for touch screens
+  const touchScreen = window.matchMedia("(pointer: coarse)").matches;
   const fpsEl = document.getElementById("fps");
   const world = { open: false, sound: true }; // the geometry world (see the buttons, part 6)
 
@@ -323,6 +325,9 @@
 
   function refreshStatus() {
     camBtn.lastElementChild.textContent = camera.stream ? "camera: on" : "camera: off";
+    learnBtn.hidden = !(touchScreen && camera.stream && !world.open);
+    // while the camera follows the visitor, a finger is free to scroll the page
+    stage.classList.toggle("has-camera", !!camera.stream);
     if (world.open || performance.now() < messageUntil) return; // other words are on the screen
     const [words, live] = describeCamera();
     setStatus(words, live);
@@ -486,6 +491,7 @@
     pointerCell(e);
   });
   window.addEventListener("pointerup", () => (pointer.down = false));
+  stage.addEventListener("pointercancel", () => (pointer.down = pointer.inside = false)); // the finger went to scrolling
   stage.addEventListener("pointerleave", () => (pointer.inside = false));
 
   function paintPointer() {
@@ -681,6 +687,7 @@
     stage.classList.toggle("is-geometry", open);
     showPicture(false, "");
     resetBtn.hidden = !open;
+    learnBtn.hidden = !(touchScreen && camera.stream && !open);
     soundBtn.hidden = !open;
     micBtn.hidden = !open;
     captureBtn.hidden = !open;
@@ -713,16 +720,19 @@
       stage.classList.toggle("is-alone", now > until.get(stage));
     }, 250);
   }
-  stage.addEventListener("pointermove", (e) => {
+  // a moving mouse or a finger that taps brings the faded words and buttons back
+  stage.addEventListener("pointermove", stir);
+  stage.addEventListener("pointerdown", stir);
+  function stir(e) {
     if (!world.open) return;
     wake(stage, 3000);
     stage.classList.remove("is-alone");
     for (const part of PARTS) {
       const b = part.getBoundingClientRect();
       const far = Math.hypot(Math.max(b.left - e.clientX, 0, e.clientX - b.right), Math.max(b.top - e.clientY, 0, e.clientY - b.bottom));
-      if (b.width && far < NEAR) wake(part, 2500);
+      if (b.width && (far < NEAR || e.pointerType === "touch")) wake(part, e.pointerType === "touch" ? 5000 : 2500);
     }
-  });
+  }
   // a new reading has to be read
   const reading = document.getElementById("reading");
   new MutationObserver(() => {
@@ -775,7 +785,8 @@
     startBtn.hidden = open;
     resetBtn.hidden = !open;
     stage.classList.toggle("is-intro", open);
-    if (open) document.getElementById("p-name").focus();
+    if (open && !touchScreen) document.getElementById("p-name").focus(); // on a phone the keyboard would cover the form
+    if (open) showWholeStage();
   }
 
   startBtn.addEventListener("click", () => {
@@ -804,6 +815,13 @@
     }
   }
 
+  // on a phone the page scrolls so that the whole window is on the screen
+  function showWholeStage() {
+    if (!touchScreen) return;
+    window.dispatchEvent(new Event("resize")); // the window just grew: the pixels are counted again
+    stage.scrollIntoView({ block: "center", behavior: "smooth" });
+  }
+
   function enter(person) {
     showIntro(false);
     window.dispatchEvent(new CustomEvent("exhibition:start", { detail: { camera: camera.state } }));
@@ -811,6 +829,7 @@
     restModel();
     window.Hud.open(!!camera.stream);
     showWorld(true);
+    showWholeStage();
     setStatus("YOUR MANTRA: LIVE", true);
     const yours = window.GeometryLive.open(geoView, person, {
       picture() {
@@ -881,6 +900,16 @@
     else if (stage.requestFullscreen) stage.requestFullscreen();
   });
 
+  // some phones (iPhone) can not show a part of a page full screen
+  if (!stage.requestFullscreen) fullBtn.hidden = true;
+
+  learnBtn.addEventListener("click", learnRoom);
+  function learnRoom() {
+    detector.reset();
+    if (camera.stream) camera.state = "calibrating";
+    refreshStatus();
+  }
+
   // the keys: R reset, S sound, M microphone for the breath, P capture, C camera, F full screen, L learn the empty room again (when the light changed).
   // while somebody is typing, only Escape works: it is the reset of the form
   window.addEventListener("keydown", (e) => {
@@ -895,11 +924,7 @@
     else if (e.code === "KeyP" && world.open) captureBtn.click();
     else if (e.code === "KeyC") camBtn.click();
     else if (e.code === "KeyF") fullBtn.click();
-    else if (e.code === "KeyL" && !world.open) {
-      detector.reset();
-      if (camera.stream) camera.state = "calibrating";
-      refreshStatus();
-    }
+    else if (e.code === "KeyL" && !world.open) learnRoom();
   });
 
   // the camera is switched off when the tab is hidden, and back on when it returns

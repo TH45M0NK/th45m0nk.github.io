@@ -1043,3 +1043,189 @@ body.project main.exhibition h1 {
     animation: none;
   }
 }
+
+/* ---- touch screens ---- */
+.stage.has-camera:not(.is-geometry) {
+  touch-action: pan-y; /* before the geometry opens the camera does the work, so a finger can scroll the page */
+}
+
+@media (pointer: coarse) {
+  /* no keyboard: the key letters go, and the words are the buttons */
+  .mini kbd {
+    display: none;
+  }
+
+  .mini {
+    min-width: 44px;
+  }
+
+  .note {
+    font-size: 0.9rem;
+  }
+}
+
+/* a phone held upright: the window is narrow and tall. nothing lies over anything else */
+@media (pointer: coarse) {
+  @container (max-aspect-ratio: 3 / 4) {
+    .fps,
+    .is-geometry #how {
+      display: none;
+    }
+
+    /* the words of the status in one line, the buttons under it over the whole width */
+    .hud-bottom {
+      flex-direction: column;
+      align-items: stretch;
+      gap: 0.4rem;
+    }
+
+    .hud-status {
+      max-width: none;
+    }
+
+    .hud-controls {
+      max-width: none;
+      justify-content: center;
+      gap: 0 1.4em;
+    }
+
+    /* the lower panels stand above the two rows of buttons */
+    .panel.is-lower {
+      bottom: 8.4rem;
+      font-size: 0.8rem;
+    }
+
+    .panel .spectrum {
+      display: none;
+    }
+  }
+}
+
+/* a phone, upright or sideways: the form is one column, and the words under it can be read */
+@media (pointer: coarse) {
+  @container (max-aspect-ratio: 3 / 4) or (max-height: 480px) {
+    .is-intro #learn {
+      display: none;
+    }
+
+    /* before the geometry opens, the words lie on a black strip so they can be read over the pixels */
+    .stage:not(.is-geometry) .hud-bottom {
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 0.6rem 1.2rem 0.5rem;
+      background: #000;
+    }
+
+    /* the intro becomes one column that scrolls: name and date first, then the optional things */
+    .intro {
+      bottom: 5.4rem;
+      display: flex;
+      flex-direction: column;
+      gap: 1.8rem;
+      padding: 1.2rem 1.2rem 1.5rem;
+      overflow-y: auto;
+      touch-action: pan-y;
+      background: color-mix(in srgb, #000 88%, transparent);
+    }
+
+    .intro > * {
+      flex: none;
+    }
+
+    .intro .core {
+      position: static;
+      transform: none;
+      width: auto;
+      height: auto;
+      padding: 0;
+      border-radius: 0;
+      background: none;
+      font-size: 1rem;
+    }
+
+    .intro .panel {
+      position: static;
+      width: auto;
+      font-size: 1rem;
+    }
+
+    .intro .panel.is-right legend {
+      text-align: left;
+    }
+
+    .intro .panel.is-right legend::after {
+      left: auto;
+      right: 0;
+    }
+
+    .intro .core .mini {
+      min-height: 44px;
+    }
+
+    .intro .choice {
+      min-height: 44px;
+    }
+
+    .intro .swatches {
+      gap: 0.6rem;
+    }
+
+    .intro .swatches input[type="radio"] {
+      height: 2.75rem;
+    }
+  }
+}
+
+/* a phone turned sideways: the buttons in one row under the window, the panels above them */
+@media (pointer: coarse) {
+  @container (min-aspect-ratio: 7 / 5) and (max-height: 480px) {
+    .fps,
+    .letters,
+    .panel .spectrum,
+    .is-geometry #how,
+    .panel #card-note {
+      display: none;
+    }
+
+    .panel.in-world {
+      font-size: 0.75rem;
+    }
+
+    .hud-controls {
+      max-width: 64cqw;
+    }
+
+    .panel.in-world.is-lower {
+      bottom: 4.2rem;
+    }
+
+    /* the status line makes the strip low, so the form gets more room */
+    .intro {
+      bottom: 4.2rem;
+    }
+  }
+}
+
+/* a small phone: the letters of the name make room */
+@media (pointer: coarse) {
+  @container (max-aspect-ratio: 3 / 4) and (max-height: 720px) {
+    .letters {
+      display: none;
+    }
+  }
+}
+
+/* a phone held upright: with the form or the geometry open, the window takes the whole screen */
+@media (pointer: coarse) and (orientation: portrait) {
+  .stage:is(.is-intro, .is-geometry) {
+    height: max(30rem, calc(100dvh - 1rem));
+  }
+}
+
+/* a phone turned sideways: the window fills the height of the screen */
+@media (pointer: coarse) and (orientation: landscape) and (max-height: 34rem) {
+  .stage {
+    height: max(20rem, calc(100dvh - 1rem));
+  }
+}

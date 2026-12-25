@@ -50,6 +50,30 @@
       [hidden] {
         display: none !important;
       }
+      /* on a narrow screen this page goes without the portrait strip, so the form comes first */
+      @media (max-width: 52rem) {
+        html body {
+          grid-template-rows: auto 1fr auto;
+        }
+        html body::before {
+          display: none;
+        }
+        html body > main {
+          grid-row: 2;
+        }
+        html body > footer {
+          grid-row: 3;
+        }
+      }
+      /* on a phone the two debaters go one under the other */
+      @media (max-width: 34rem) {
+        .two {
+          grid-template-columns: 1fr;
+        }
+        .bubble {
+          max-width: 92%;
+        }
+      }
       #status {
         min-height: 1.4em;
         color: var(--quiet, #888);

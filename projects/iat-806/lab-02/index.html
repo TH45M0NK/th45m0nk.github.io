@@ -25,6 +25,7 @@
     <script src="https://cdn.jsdelivr.net/npm/p5@2.3.3/lib/p5.min.js"></script>
 
     <!-- Your code. Keep this line last. -->
+    <script src="../shared/phone.js"></script>
     <script src="sketch3.js"></script>
   </head>
   <body>
@@ -58,15 +59,19 @@
 
       <h2>Th45 Giallorossi [Space Bar]</h2>
       <div id="sketch-holder"></div>
+      <div class="sketch-controls">
+        <button id="btn-song" type="button">play the song</button>
+        <button id="btn-keeper" type="button">send the keeper away</button>
+      </div>
       <p>
-        press the space bar to feel it in your soul.<br />
-        click to push the ball - it goes away from where you click, with a bit of luck.<br />
-        the closer the click, the harder the push.<br />
-        swing the mouse and click on the ball's edge, like a swinging foot: it goes the way the mouse was going,<br />
+        press the space bar (or the song button) to feel it in your soul.<br />
+        click or tap to push the ball - it goes away from where you touch it, with a bit of luck.<br />
+        the closer to the ball, the harder the push.<br />
+        swing the mouse and click on the ball's edge (or swipe your finger into it), like a swinging foot: it goes the way you were moving,<br />
         and the more to the side you hit it, or the more your swing bends, the more it curls.<br />
         get it past the goalkeeper into the goal at the top. he reads a straight shot, but a curl can fool him.<br />
         the streak counts goals in a row. a save, or a shot that stops without scoring, ends it.<br />
-        press [K] to send the keeper away and practise.<br />
+        press [K] (or the keeper button) to send the keeper away and practise.<br />
         <br />
         lyrics: <br />
         Roma Roma bella<br />

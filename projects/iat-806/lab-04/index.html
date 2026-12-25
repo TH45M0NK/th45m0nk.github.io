@@ -25,6 +25,7 @@
     <script src="https://cdn.jsdelivr.net/npm/p5@2.3.3/lib/p5.min.js"></script>
 
     <!-- Your code. Keep this line last. -->
+    <script src="../shared/phone.js"></script>
     <script src="sketch.js"></script>
   </head>
   <body>
@@ -60,10 +61,14 @@
       <div id="sketch-holder"></div>
       <p>
         hold on, stay inside...<br />
-        move the mouse and it traces the background color; the trace fades away<br />
-        double the energy by [space]<br />
-        lower the energy by distraction [shift] + [space]
+        move the mouse (or drag a finger) and it traces the background color; the trace fades away<br />
+        double the energy by [space] (or "more dancers")<br />
+        lower the energy by distraction [shift] + [space] (or "fewer dancers")
       </p>
+      <div class="sketch-controls">
+        <button id="btn-more" type="button">more dancers</button>
+        <button id="btn-fewer" type="button">fewer dancers</button>
+      </div>
     </main>
 
     <footer>
