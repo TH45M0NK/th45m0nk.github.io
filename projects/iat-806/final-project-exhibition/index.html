@@ -20,19 +20,20 @@
 
     <!-- Three folders deep, so three levels up to the stylesheet -->
     <link rel="stylesheet" href="../../../style.css" />
-    <link rel="stylesheet" href="exhibition.css?v=12" />
+    <link rel="stylesheet" href="exhibition.css?v=14" />
     <!-- change the number after ?v= when a file changes, so browsers do not mix old and new files -->
     <!-- the birth chart comes from the Birth Chart App of Lab 09. astronomy-engine gives it the planet positions -->
     <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js" defer></script>
     <script src="../lab09-jyotish/chart.js" defer></script>
+    <script src="../shared/phone.js" defer></script>
     <script src="person.js?v=10" defer></script>
-    <script src="hands.js?v=10" defer></script>
+    <script src="hands.js?v=14" defer></script>
     <script src="breath.js?v=10" defer></script>
     <script src="engine.js?v=10" defer></script>
-    <script src="geometry-live.js?v=10" defer></script>
+    <script src="geometry-live.js?v=14" defer></script>
     <script src="hud.js?v=11" defer></script>
     <script src="capture.js?v=11" defer></script>
-    <script src="exhibition.js?v=13" defer></script>
+    <script src="exhibition.js?v=14" defer></script>
   </head>
   <body class="project">
     <header>
@@ -63,18 +64,36 @@
       <h1>Final Project Exhibition</h1>
 
       <div id="stage" class="stage">
-        <canvas id="screen" aria-hidden="true"></canvas>
-        <!-- the flower of life, the sky ring and the gauges. hud.js draws them -->
-        <svg id="art-flower" class="art flower" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
-        <svg id="art-ring" class="art" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
-        <svg id="art-gauges" class="art gauges" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
-        <!-- the running TouchDesigner picture, cut to a circle. it is empty until See Your Geometry is pressed -->
-        <canvas id="geometry" class="geometry" hidden role="img" aria-label="Live sacred geometry"></canvas>
-        <!-- stands in the round window when there is no picture -->
-        <p id="engine-note" class="engine-note" role="status" hidden></p>
+        <!-- the screen itself. on a computer it fills the stage and the rest lies over it.
+             on a phone the buttons, the form and the panels stand underneath it -->
+        <div id="screenbox" class="screenbox">
+          <canvas id="screen" aria-hidden="true"></canvas>
+          <!-- the flower of life, the sky ring and the gauges. hud.js draws them -->
+          <svg id="art-flower" class="art flower" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
+          <svg id="art-ring" class="art" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
+          <svg id="art-gauges" class="art gauges" viewBox="-500 -500 1000 1000" aria-hidden="true"></svg>
+          <!-- the running TouchDesigner picture, cut to a circle. it is empty until See Your Geometry is pressed -->
+          <canvas id="geometry" class="geometry" hidden role="img" aria-label="Live sacred geometry"></canvas>
+          <!-- stands in the round window when there is no picture -->
+          <p id="engine-note" class="engine-note" role="status" hidden></p>
 
-        <p class="hud hud-title">FINAL PROJECT EXHIBITION</p>
-        <p id="sky-words" class="hud hud-sky">THE SKY NOW</p>
+          <p class="hud hud-title">FINAL PROJECT EXHIBITION</p>
+          <p id="sky-words" class="hud hud-sky">THE SKY NOW</p>
+          <button id="start" class="start" type="button">See Your Geometry</button>
+          <!-- the screen capture: a flash, then a card of your sky, your chart and your geometry (capture.js) -->
+          <div id="capture-flash" class="capture-flash" aria-hidden="true"></div>
+          <div id="capture" class="capture" hidden role="dialog" aria-label="Screen capture of your geometry">
+            <span class="corner is-tl"></span><span class="corner is-tr"></span><span class="corner is-bl"></span><span class="corner is-br"></span>
+            <p class="capture-title">&#9679; CAPTURED</p>
+            <canvas id="capture-view" class="capture-view" aria-label="The captured card: your sky ring, your chart and your geometry"></canvas>
+            <div class="capture-buttons">
+              <button id="capture-save" class="mini is-main" type="button">save image</button>
+              <button id="capture-close" class="mini" type="button"><kbd>Esc</kbd> close</button>
+            </div>
+          </div>
+          <span id="hand-right" class="hand" hidden></span>
+          <span id="hand-left" class="hand is-left" hidden></span>
+        </div>
 
         <div class="hud-bottom">
           <div>
@@ -92,7 +111,6 @@
           </div>
         </div>
 
-        <button id="start" class="start" type="button">See Your Geometry</button>
 
         <!-- the intro: who is here? the two needed answers are inside the circle, the rest is beside it -->
         <form id="intro" class="intro" hidden autocomplete="off">
@@ -177,19 +195,6 @@
           <p id="letters" class="letters" dir="auto" aria-hidden="true"></p>
           <canvas id="spectrum" class="spectrum" aria-hidden="true"></canvas>
         </section>
-        <!-- the screen capture: a flash, then a card of your sky, your chart and your geometry (capture.js) -->
-        <div id="capture-flash" class="capture-flash" aria-hidden="true"></div>
-        <div id="capture" class="capture" hidden role="dialog" aria-label="Screen capture of your geometry">
-          <span class="corner is-tl"></span><span class="corner is-tr"></span><span class="corner is-bl"></span><span class="corner is-br"></span>
-          <p class="capture-title">&#9679; CAPTURED</p>
-          <canvas id="capture-view" class="capture-view" aria-label="The captured card: your sky ring, your chart and your geometry"></canvas>
-          <div class="capture-buttons">
-            <button id="capture-save" class="mini is-main" type="button">save image</button>
-            <button id="capture-close" class="mini" type="button"><kbd>Esc</kbd> close</button>
-          </div>
-        </div>
-        <span id="hand-right" class="hand" hidden></span>
-        <span id="hand-left" class="hand is-left" hidden></span>
         <noscript><p class="hud hud-noscript">This exhibition needs JavaScript.</p></noscript>
       </div>
 

@@ -183,7 +183,8 @@ function toggleMusic() {
   // Browsers only allow audio to start from a user action, so the
   // audio engine is created on the first click
   if (!audioCtx) setupAudioAnalysis();
-  if (audioCtx.state === "suspended") audioCtx.resume();
+  Phone.playSound(); // iPhone: not muted by the ring/silent switch
+  if (audioCtx.state !== "running") audioCtx.resume();
 
   if (audioEl.paused) {
     audioEl.play();

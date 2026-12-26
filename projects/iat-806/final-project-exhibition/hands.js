@@ -225,14 +225,16 @@ window.Hands = (() => {
   }
 
   // the mouse or a finger on the geometry
-  function listen(el) {
+  // el hears the events, area is the screen they are measured on
+  function listen(el, area = el) {
     const point = (e) => {
-      const box = el.getBoundingClientRect();
+      const box = area.getBoundingClientRect();
       return { x: (e.clientX - box.left) / box.height, y: (e.clientY - box.top) / box.height, t: performance.now() };
     };
     el.addEventListener("pointerdown", (e) => {
       if (!timer || e.target.closest("button")) return;
-      const box = el.getBoundingClientRect();
+      const box = area.getBoundingClientRect();
+      if (e.clientY > box.bottom) return; // on a phone: a finger on the panels under the screen
       mouse.side = e.clientX - box.left > box.width / 2 ? "right" : "left";
       trail[mouse.side].length = 0;
       trail[mouse.side].push(point(e));
@@ -242,7 +244,7 @@ window.Hands = (() => {
     el.addEventListener(
       "wheel",
       (e) => {
-        if (!timer) return;
+        if (!timer || e.clientY > area.getBoundingClientRect().bottom) return;
         e.preventDefault();
         const now = performance.now();
         mouse.gap = clamp((now - mouse.gapAt < 4000 ? mouse.gap : 0) - Math.sign(e.deltaY) * 0.2, -1, 1);

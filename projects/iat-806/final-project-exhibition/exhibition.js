@@ -33,6 +33,9 @@
   const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const stage = document.getElementById("stage");
+  const screenbox = document.getElementById("screenbox"); // the screen itself (on a phone the rest is under it)
+  // phones, and tablets held upright. the same words are in exhibition.css
+  const stacked = window.matchMedia("(pointer: coarse) and (orientation: portrait), (pointer: coarse) and (max-height: 34rem)");
   const canvas = document.getElementById("screen");
   const ctx = canvas.getContext("2d", { alpha: false });
   const statusEl = document.getElementById("status");
@@ -120,8 +123,8 @@
   }
 
   function buildGrid() {
-    const w = stage.clientWidth || 960;
-    const h = stage.clientHeight || 540;
+    const w = screenbox.clientWidth || 960;
+    const h = screenbox.clientHeight || 540;
     rows = Math.max(12, Math.round((COLS * h) / w));
     presence = new Float32Array(COLS * rows);
     heat = new Float32Array(COLS * rows);
@@ -482,12 +485,13 @@
     pointer.x = ((e.clientX - r.left) / r.width) * COLS;
     pointer.y = ((e.clientY - r.top) / r.height) * rows;
   }
+  const onScreen = (e) => e.clientY <= screenbox.getBoundingClientRect().bottom; // not on the panels under it
   stage.addEventListener("pointermove", (e) => {
-    pointer.inside = true;
+    pointer.inside = onScreen(e);
     pointerCell(e);
   });
   stage.addEventListener("pointerdown", (e) => {
-    pointer.down = true;
+    pointer.down = pointer.inside = onScreen(e);
     pointerCell(e);
   });
   window.addEventListener("pointerup", () => (pointer.down = false));
@@ -786,7 +790,7 @@
     resetBtn.hidden = !open;
     stage.classList.toggle("is-intro", open);
     if (open && !touchScreen) document.getElementById("p-name").focus(); // on a phone the keyboard would cover the form
-    if (open) showWholeStage();
+    if (open) showOnPhone(intro);
   }
 
   startBtn.addEventListener("click", () => {
@@ -811,15 +815,14 @@
     for (const side of ["right", "left"]) {
       const p = at[side];
       rings[side].hidden = !p;
-      if (p) rings[side].style.transform = `translate(${p[0] * stage.clientWidth}px, ${p[1] * stage.clientHeight}px)`;
+      if (p) rings[side].style.transform = `translate(${p[0] * screenbox.clientWidth}px, ${p[1] * screenbox.clientHeight}px)`;
     }
   }
 
-  // on a phone the page scrolls so that the whole window is on the screen
-  function showWholeStage() {
-    if (!touchScreen) return;
-    window.dispatchEvent(new Event("resize")); // the window just grew: the pixels are counted again
-    stage.scrollIntoView({ block: "center", behavior: "smooth" });
+  // on a phone the page scrolls to what is new: the screen, or the form under it
+  function showOnPhone(el) {
+    if (stacked.matches) el.scrollIntoView({ block: "start", behavior: "smooth" });
+    else if (touchScreen) stage.scrollIntoView({ block: "center", behavior: "smooth" });
   }
 
   function enter(person) {
@@ -829,7 +832,7 @@
     restModel();
     window.Hud.open(!!camera.stream);
     showWorld(true);
-    showWholeStage();
+    showOnPhone(screenbox);
     setStatus("YOUR MANTRA: LIVE", true);
     const yours = window.GeometryLive.open(geoView, person, {
       picture() {
@@ -860,7 +863,7 @@
     window.Hands.start(() => camera.video, window.GeometryLive.send, showHands);
     requestAnimationFrame(hudFrame);
   }
-  window.Hands.listen(stage);
+  window.Hands.listen(stage, screenbox);
 
   window.GeometryLive.follow(window.Hud.live, window.Hud.sing, window.Hud.breath);
 
@@ -876,6 +879,7 @@
     showIntro(false);
     startBtn.focus({ preventScroll: true });
     startBtn.blur();
+    showOnPhone(screenbox);
   }
   resetBtn.addEventListener("click", reset);
 
@@ -888,7 +892,10 @@
   micBtn.addEventListener("click", () => window.GeometryLive.nextMic());
 
   // the screen capture (capture.js): a flash and a card of your sky, your chart and your geometry
-  captureBtn.addEventListener("click", () => window.Capture.take());
+  captureBtn.addEventListener("click", () => {
+    window.Capture.take();
+    if (stacked.matches) showOnPhone(screenbox); // the card opens on the screen, above the button
+  });
 
   camBtn.addEventListener("click", () => {
     if (camera.stream) stopCamera(true);
@@ -941,18 +948,18 @@
   window.addEventListener("pagehide", () => stopCamera(false));
 
   let resizeTimer = 0;
-  // the pixel grid follows the shape of the stage, which changes with the window and, on a
+  // the pixel grid follows the shape of the screen, which changes with the window and, on a
   // phone, when the introduction or the geometry opens and closes
   function fitGrid() {
     clearTimeout(resizeTimer);
     resizeTimer = setTimeout(() => {
-      const w = stage.clientWidth;
-      const h = stage.clientHeight;
+      const w = screenbox.clientWidth;
+      const h = screenbox.clientHeight;
       if (w && h && Math.max(12, Math.round((COLS * h) / w)) !== rows) buildGrid();
     }, 200);
   }
   window.addEventListener("resize", fitGrid);
-  if (window.ResizeObserver) new ResizeObserver(fitGrid).observe(stage);
+  if (window.ResizeObserver) new ResizeObserver(fitGrid).observe(screenbox);
 
   buildGrid();
   refreshStatus();

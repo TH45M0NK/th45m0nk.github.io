@@ -85,6 +85,11 @@ window.GeometryLive = (() => {
     await sound.ctx.resume();
   }
 
+  // a phone stops the sound after a call, a locked screen or another app: the next tap brings it back
+  window.addEventListener("pointerup", () => {
+    if (visit && sound.ctx && sound.ctx.state !== "running") sound.ctx.resume();
+  });
+
   function fade(seconds) {
     if (!sound.master) return;
     const live = visit && sound.on && sound.tdOn;
@@ -391,11 +396,13 @@ window.GeometryLive = (() => {
     if (!visit || !sound.ctx) return;
     const me = visit;
     let words = "off";
+    Phone.micSound(); // iPhone: the microphone needs this
     try {
       words = await window.Breath.openMic(sound.ctx);
     } catch (error) {
       words = "blocked"; // the camera alone also finds the breath
     }
+    if (words === "off" || words === "blocked") Phone.playSound(); // no microphone: not muted by the silent switch
     if (visit === me) me.on.mic(words);
   }
 

@@ -369,9 +369,9 @@ const createTurtleSketch = () => {
     let turtle;
 
     p.setup = function () {
-      let cvs = p.createCanvas(600, 600);
-      cvs.style("max-width", "100%");
-      cvs.style("height", "auto");
+      p.createCanvas(600, 600);
+      // no size styles from p5 here: on a narrow screen p5 would take the shrunken height as the
+      // height of the drawing. the stylesheet already shrinks the canvas to fit
 
       // Load the image safely INSIDE setup using a callback function.
       // This guarantees the turtle only gets created after the image is 100% loaded.

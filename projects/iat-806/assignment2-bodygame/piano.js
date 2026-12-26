@@ -26,6 +26,7 @@ const PianoNotes = {
 
   // browsers only allow sound after a click or a key press, so this is called from those.
   start() {
+    Phone.playSound(); // iPhone: not muted by the ring/silent switch
     if (!this.ctx) {
       let AC = window.AudioContext || window.webkitAudioContext;
       if (!AC) return;

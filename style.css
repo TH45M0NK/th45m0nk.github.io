@@ -670,7 +670,7 @@ main canvas {
   body main:not(.exhibition) canvas {
     width: auto !important;
     max-height: calc(100vh - 1rem);
-    max-height: calc(100dvh - 1rem);
+    max-height: calc(100svh - 1rem);
   }
 }
 

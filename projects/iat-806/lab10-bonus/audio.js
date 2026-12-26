@@ -15,10 +15,15 @@ const Sfx = {
   timer: null,
 
   init() {
+    Phone.playSound(); // iPhone: not muted by the ring/silent switch
     if (this.ctx) return this.resume();
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
     this.ctx = new AC();
+    this.resume();
+    // a phone stops the sound after a call, a locked screen or another app: the next tap brings it back
+    for (const type of ["pointerup", "click", "keydown"]) window.addEventListener(type, () => this.resume());
+    document.addEventListener("visibilitychange", () => document.hidden || this.resume());
 
     // everything goes through one volume knob and a gentle limiter
     this.master = this.ctx.createGain();
@@ -38,7 +43,8 @@ const Sfx = {
   },
 
   resume() {
-    if (this.ctx && this.ctx.state === "suspended") this.ctx.resume();
+    // an iPhone also has the state "interrupted", so anything that is not running is woken
+    if (this.ctx && this.ctx.state !== "running") this.ctx.resume();
   },
 
   toggleMute() {
