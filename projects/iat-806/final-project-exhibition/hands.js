@@ -234,7 +234,7 @@ window.Hands = (() => {
     el.addEventListener("pointerdown", (e) => {
       if (!timer || e.target.closest("button")) return;
       const box = area.getBoundingClientRect();
-      if (e.clientY > box.bottom) return; // on a phone: a finger on the panels under the screen
+      if (e.clientY > box.bottom || e.clientX < box.left || e.clientX > box.right) return; // on a phone: a finger beside or under the screen
       mouse.side = e.clientX - box.left > box.width / 2 ? "right" : "left";
       trail[mouse.side].length = 0;
       trail[mouse.side].push(point(e));

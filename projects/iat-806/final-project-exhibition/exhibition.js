@@ -485,7 +485,11 @@
     pointer.x = ((e.clientX - r.left) / r.width) * COLS;
     pointer.y = ((e.clientY - r.top) / r.height) * rows;
   }
-  const onScreen = (e) => e.clientY <= screenbox.getBoundingClientRect().bottom; // not on the panels under it
+  // not beside the screen or on the panels under it
+  const onScreen = (e) => {
+    const box = screenbox.getBoundingClientRect();
+    return e.clientY <= box.bottom && e.clientX >= box.left && e.clientX <= box.right;
+  };
   stage.addEventListener("pointermove", (e) => {
     pointer.inside = onScreen(e);
     pointerCell(e);

@@ -1111,7 +1111,7 @@ body.project main.exhibition h1 {
   }
 
   /* the camera does the work, so a finger on the screen scrolls the page */
-  .stage.has-camera .screenbox {
+  .stage.has-camera:not(.is-geometry) .screenbox {
     touch-action: pan-y;
   }
 
